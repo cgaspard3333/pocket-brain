@@ -1247,7 +1247,16 @@ async function pocketLoad() {
 async function ttsSpeak({ text, voice, speed, lang }) {
   if (!tts) throw new Error("voix non chargée");
   const t0 = performance.now(), r = await tts.synth(text, { voice, speed, lang: lang === "en" ? "en" : "fr" });
-  const samples = new Float32Array(r.samples); // copie : on transfère un tampon qui n'appartient qu'à nous
+  // Silence coupé au début et à la fin (Pocket génère quelques images après la fin de la phrase) : on garde
+  // 30 ms avant et 120 ms après la parole, soit une pause naturelle entre deux phrases.
+  const x = r.samples, win = Math.max(1, Math.round(r.rate * 0.01)), thr = 0.01;
+  const loud = (i) => { for (let k = i, e = Math.min(x.length, i + win); k < e; k++) if (Math.abs(x[k]) > thr) return true; return false; };
+  let a = 0, b = x.length;
+  while (a < b && !loud(a)) a += win;
+  while (b > a && !loud(Math.max(0, b - win))) b -= win;
+  if (b <= a) { a = 0; b = x.length; }
+  a = Math.max(0, a - Math.round(r.rate * 0.03)); b = Math.min(x.length, b + Math.round(r.rate * 0.12));
+  const samples = new Float32Array(x.subarray(a, b)); // copie : on transfère un tampon qui n'appartient qu'à nous
   post({ type: "log", level: "voix", text: `morceau : ${text.length} caractères → ${(samples.length / r.rate).toFixed(1)} s d'audio en ${((performance.now() - t0) / 1000).toFixed(1)} s` });
   return { samples, rate: r.rate, synthS: (performance.now() - t0) / 1000 };
 }
@@ -2061,7 +2070,7 @@ function onWorker({ data: m }) {
       // Lecture automatique : la voix est préparée tout de suite pour que la première réponse soit lue sans attendre.
       if ($("o-tts").checked && TTS_NEURAL.has(ttsEngine())) setTimeout(() => ttsEnsure().catch(() => {}), 2000);
       break;
-    case "update": renderBot(m.text, `${m.nTok} tokens · ${m.tps.toFixed(1)} tok/s`); break;
+    case "update": renderBot(m.text, `${m.nTok} tokens · ${m.tps.toFixed(1)} tok/s`); streamSpeech(parse(m.text).answer, false); break;
     case "complete": {
       const { answer } = parse(m.text);
       botMetaLast = `${m.nTok} tokens · ${m.tps.toFixed(1)} tok/s`;
@@ -2077,7 +2086,9 @@ function onWorker({ data: m }) {
       if (doneEl) {
         els.chat.querySelectorAll('.actions [data-act="regen"]').forEach((b) => b.remove());
         addBotActions(doneEl, idx, true);
-        if ($("o-tts").checked && answer) speak(answer, doneEl.querySelector('[data-act="speak"]'));
+        const sayBtn = doneEl.querySelector('[data-act="speak"]');
+        if (streamQ) { attachSpeechButton(sayBtn); streamSpeech(answer, true); } // lecture commencée pendant la génération
+        else if ($("o-tts").checked && answer && !TTS.q) speak(answer, sayBtn);
       }
       break;
     }
@@ -2085,6 +2096,7 @@ function onWorker({ data: m }) {
       jlog("error", m.text + (m.stack ? "\n" + m.stack : ""));
       clearCrashFlag();
       if (compressing) { compressing = false; pendingSend = null; stopPhase(); addSys("Compression impossible : " + m.text); }
+      if (streamQ) { streamQ.end(); streamQ = null; } // lecture en cours : on lit ce qui est déjà là
       // Repli vers transformers.js : pas sur mobile, où il garde les fichiers en mémoire et fait tuer l'onglet.
       const fb = $("o-fallback").value;
       if (!ready && loadedCfg?.engine === "litert" && els.engine.value === "auto" && !fallbackTried && (fb === "on" || (fb === "auto" && !caps.mobile))) {
@@ -2886,12 +2898,12 @@ function guessLang(text) {
 // Morceaux d'une ou deux phrases (≤ ~220 caractères), le premier court pour que la lecture démarre vite.
 // Fin de phrase = ponctuation suivie d'un espace : « 3.5 » ne coupe pas ; une phrase trop longue est
 // coupée aux virgules ou aux espaces, sans rien perdre.
-function ttsChunks(text, maxLen = 220) {
+function ttsChunks(text, maxLen = 220, firstShort = true) {
   const out = []; let cur = "";
   for (let sent of text.split(/(?<=[.!?…]["»”)]*)\s+/)) {
     sent = sent.trim(); if (!sent) continue;
     while (sent.length > maxLen + 60) { let k = sent.lastIndexOf(", ", maxLen + 40); if (k < 80) k = sent.lastIndexOf(" ", maxLen + 40); if (k < 80) k = maxLen + 40; out.push(sent.slice(0, k + 1).trim()); sent = sent.slice(k + 1).trim(); }
-    const max = out.length ? maxLen : 90;
+    const max = out.length || !firstShort ? maxLen : 90;
     if (cur && (cur + " " + sent).length > max) { out.push(cur); cur = sent; } else cur = cur ? cur + " " + sent : sent;
   }
   if (cur) out.push(cur);
@@ -2951,64 +2963,111 @@ function setSay(btn, state) {
   btn.title = t(state === "idle" ? "Lire à voix haute" : "Arrêter la lecture"); btn.setAttribute("aria-label", btn.title);
 }
 function stopSpeak() {
-  TTS.session++;
+  TTS.session++; TTS.q = null; streamQ = null;
   for (const s of TTS.sources) { try { s.stop(); } catch {} }
   TTS.sources = []; TTS.nextT = 0;
   try { speechSynthesis.cancel(); } catch {}
   setSay(TTS.btn, "idle"); TTS.btn = null;
 }
-// Lit un texte ; un second appui sur le même bouton arrête la lecture.
-async function speak(text, btn) {
-  if (btn && TTS.btn === btn) return stopSpeak();
+// File de lecture : les morceaux arrivent d'un coup (bouton « Lire ») ou au fil de la génération (lecture
+// automatique : chaque phrase terminée part en synthèse pendant que le modèle écrit la suite).
+function speechQueue(btn, lang) {
   stopSpeak();
-  const sess = TTS.session, engine = ttsEngine(), lang = guessLang(text), chunks = ttsChunks(speechText(text), engine === "pocket" ? 150 : 220); // Pocket : ≤ 50 tokens par morceau
-  if (!chunks.length) return;
-  TTS.btn = btn || null; setSay(btn, "loading");
-  try {
-    // Pocket TTS ne parle que français : l'anglais passe par la voix du système.
-    if (engine === "system" || (engine === "pocket" && lang !== "fr")) await speakSystem(chunks, lang, sess, btn);
-    else await speakNeural(engine, chunks, lang, sess, btn);
-  } catch (e) {
-    if (sess === TTS.session) snack(t("Lecture impossible : ") + e.message);
-  } finally {
-    if (sess === TTS.session) { setSay(btn, "idle"); TTS.btn = null; }
-  }
+  const q = { sess: TTS.session, engine: ttsEngine(), lang, btn: btn || null, items: [], done: false, wake: null };
+  TTS.q = q; TTS.btn = q.btn; setSay(q.btn, "loading");
+  q.push = (text, first) => {
+    const parts = ttsChunks(text, q.engine === "pocket" ? 150 : 220, first); // Pocket : ≤ 50 tokens par morceau
+    if (parts.length) { q.items.push(...parts); q.wake?.(); }
+  };
+  q.end = () => { q.done = true; q.wake?.(); };
+  q.next = async () => {
+    while (!q.items.length && !q.done && q.sess === TTS.session) await new Promise((r) => (q.wake = r));
+    return q.sess === TTS.session ? q.items.shift() : undefined;
+  };
+  q.state = (st) => { q.st = st; setSay(q.btn, st); };
+  (async () => {
+    try {
+      // Pocket TTS ne parle que français : l'anglais passe par la voix du système.
+      if (q.engine === "system" || (q.engine === "pocket" && q.lang !== "fr")) await speakSystem(q);
+      else await speakNeural(q);
+    } catch (e) {
+      if (q.sess === TTS.session) snack(t("Lecture impossible : ") + e.message);
+    } finally {
+      if (q.sess === TTS.session) { setSay(q.btn, "idle"); TTS.btn = null; TTS.q = null; }
+    }
+  })();
+  return q;
 }
-async function speakNeural(engine, chunks, lang, sess, btn) {
+// Lit un texte ; un second appui sur le même bouton arrête la lecture.
+function speak(text, btn) {
+  if (btn && TTS.btn === btn) return stopSpeak();
+  const st = speechText(text); if (!st) return;
+  const q = speechQueue(btn, guessLang(text)); q.push(st, true); q.end();
+}
+// Lecture pendant la génération : on ne lit que le texte « stable » (lignes terminées, et phrases terminées
+// de la ligne en cours), pour que le texte lu ne change plus ensuite.
+let streamQ = null;
+function streamSpeech(answer, final) {
+  if (!$("o-tts").checked) return;
+  let stable = answer;
+  if (!final) {
+    const nl = answer.lastIndexOf("\n"), tail = answer.slice(nl + 1), m = tail.match(/^[\s\S]*[.!?…]["»”)]*(?=\s)/);
+    stable = answer.slice(0, nl + 1) + (m ? m[0] : "");
+    // Bloc de formule ou de code pas encore refermé : on s'arrête avant (il est lu, ou sauté, une fois complet).
+    for (const [open, close] of [["```", "```"], ["$$", "$$"], ["\\[", "\\]"]]) {
+      const parts = stable.split(open);
+      if (open === close ? parts.length % 2 === 0 : stable.lastIndexOf(open) > stable.lastIndexOf(close)) stable = stable.slice(0, stable.lastIndexOf(open));
+    }
+  }
+  const st = speechText(stable);
+  if (!streamQ && st.length < 2) return;
+  // Langue décidée sur le début de la réponse (au moins ~60 caractères, ou la réponse entière).
+  if (!streamQ) { if (!final && st.length < 60) return; streamQ = speechQueue(null, guessLang(stable)); streamQ.fed = 0; }
+  const q = streamQ;
+  if (st.length > q.fed) { q.push(st.slice(q.fed), q.fed === 0); q.fed = st.length; }
+  if (final) { q.end(); streamQ = null; }
+}
+// Bouton « lire » d'une réponse dont la lecture a commencé pendant la génération.
+function attachSpeechButton(btn) { const q = TTS.q; if (!q || !btn || q.btn) return false; q.btn = btn; TTS.btn = btn; setSay(btn, q.st || "loading"); return true; }
+
+async function speakNeural(q) {
   const ctx = audioCtx();
-  await ttsEnsure(engine);
+  await ttsEnsure(q.engine);
   const voice = $("o-tts-voice").value, speed = ttsSpeed();
-  const synth = (i) => { const p = ttsCall({ type: "tts-speak", text: chunks[i], voice, speed, lang }); p.catch(() => {}); return p; };
-  let next = synth(0);
-  for (let i = 0; i < chunks.length; i++) {
+  // La synthèse du morceau suivant démarre dès qu'il est disponible, pendant la lecture du précédent.
+  const take = async () => { const c = await q.next(); if (c === undefined) return null; return ttsCall({ type: "tts-speak", text: c, voice, speed, lang: q.lang }); };
+  let next = take(); next.catch(() => {});
+  for (;;) {
     const r = await next;
-    if (sess !== TTS.session) return;
-    if (i + 1 < chunks.length) next = synth(i + 1); // la suivante se prépare pendant la lecture
+    if (!r || q.sess !== TTS.session) break;
+    next = take(); next.catch(() => {});
     const buf = ctx.createBuffer(1, r.samples.length, r.rate);
     buf.copyToChannel(r.samples, 0);
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
-    const at = Math.max(ctx.currentTime + 0.05, TTS.nextT);
+    const at = Math.max(ctx.currentTime + 0.03, TTS.nextT);
+    // Morceau arrivé après la fin du précédent : blanc dû à la synthèse (noté pour le diagnostic).
+    if (TTS.nextT && at > TTS.nextT + 0.05) jlog("voix", `blanc de ${(at - TTS.nextT).toFixed(2)} s (synthèse en retard)`);
     src.start(at); TTS.nextT = at + buf.duration; TTS.sources.push(src);
-    setSay(btn, "playing");
+    q.state("playing");
   }
   // Attend la fin du dernier morceau (ou un arrêt).
-  await new Promise((res) => { const tick = () => (sess !== TTS.session || ctx.currentTime >= TTS.nextT - 0.02 ? res() : setTimeout(tick, 150)); tick(); });
+  await new Promise((res) => { const tick = () => (q.sess !== TTS.session || ctx.currentTime >= TTS.nextT - 0.02 ? res() : setTimeout(tick, 150)); tick(); });
 }
 // Android écrit « fr_FR », les autres systèmes « fr-FR ».
 function systemVoices() { try { return speechSynthesis.getVoices().filter((v) => /^(fr|en)([-_]|$)/i.test(v.lang || "")); } catch { return []; } }
-async function speakSystem(chunks, lang, sess, btn) {
+async function speakSystem(q) {
+  const lang = q.lang;
   if (!("speechSynthesis" in window)) throw new Error(t("Lecture vocale indisponible dans ce navigateur."));
   const same = systemVoices().filter((v) => v.lang.toLowerCase().startsWith(lang)), want = same.find((v) => v.voiceURI === $("o-tts-voice").value);
   // Voix choisie si elle parle la langue du texte, sinon la meilleure voix locale de cette langue.
   const voice = want || same.find((v) => v.localService && /premium|enhanced|natural|neural/i.test(v.name)) || same.find((v) => v.localService) || same[0];
   // Une phrase par énoncé : Chrome coupe les énoncés longs au bout d'une quinzaine de secondes.
-  for (const c of chunks) {
-    if (sess !== TTS.session) return;
+  for (let c = await q.next(); c !== undefined; c = await q.next()) {
     await new Promise((res, rej) => {
       const u = new SpeechSynthesisUtterance(c);
       u.lang = voice?.lang || (lang === "fr" ? "fr-FR" : "en-US"); if (voice) u.voice = voice;
       u.rate = ttsSpeed();
-      u.onstart = () => setSay(btn, "playing");
+      u.onstart = () => q.state("playing");
       u.onend = res;
       u.onerror = (e) => (e.error === "interrupted" || e.error === "canceled" ? res() : rej(new Error(e.error === "not-allowed" ? "le navigateur bloque la voix tant que la page n'a pas été touchée" : "voix du système : " + e.error)));
       speechSynthesis.speak(u);

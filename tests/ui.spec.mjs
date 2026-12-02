@@ -85,6 +85,19 @@ test("lecture à voix haute : phrases longues lues en entier, nombres décimaux 
   expect(await page.evaluate(() => Math.max(...window.__spoken.map((x) => x.length)))).toBeLessThanOrEqual(280);
 });
 
+test("lecture automatique pendant la génération : tout est lu, une seule fois", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => { const c = document.getElementById("o-tts"); c.checked = true; c.dispatchEvent(new Event("change")); });
+  await load(page);
+  await ask(page, "Première phrase de la question. Deuxième phrase, un peu plus longue que la première, pour la file.");
+  await expect.poll(() => page.evaluate(() => window.__spoken.join(" ")), { timeout: 5000 }).toContain("Formule");
+  const spoken = await page.evaluate(() => window.__spoken.join(" "));
+  expect(spoken.match(/Réponse 1/g)).toHaveLength(1);
+  expect(spoken.match(/Deuxième phrase/g)).toHaveLength(1);
+  expect(spoken).toContain("Formule E = mc 2");
+  expect(spoken).not.toContain("$"); // formule en bloc pas lue pendant qu'elle s'écrit
+});
+
 test("régénérer une réponse à une image : l'image est renvoyée", async ({ page }) => {
   await start(page);
   await load(page);
