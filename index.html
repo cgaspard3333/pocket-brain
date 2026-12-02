@@ -156,6 +156,7 @@ details.think summary { cursor: pointer; font-weight: 500; white-space: normal; 
 /* Actions sous une réponse */
 .msg .actions { display: flex; gap: 2px; margin: 2px 0 0 -8px; }
 .msg .actions button { width: 32px; height: 32px; padding: 0; border-radius: 9px; color: var(--on-surface-variant); }
+.msg .actions button.loading .ms { animation: blink 1s steps(2) infinite; }
 .msg .actions button.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
 /* Document joint */
 .msg.user .docpill { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -436,7 +437,23 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
       <div class="ctl">Langue
         <select id="o-lang"><option value="auto">Auto (langue du navigateur)</option><option value="fr">Français</option><option value="en">English</option></select>
       </div>
+    </div>
+    <div class="card">
+      <h3><span class="ms">record_voice_over</span>Voix</h3>
+      <div class="ctl">Synthèse vocale
+        <select id="o-tts-engine">
+          <option value="system">Voix du système (rien à télécharger)</option>
+          <option value="supertonic">Supertonic 2 (260 Mo, rapide)</option>
+          <option value="kokoro">Kokoro (295 Mo · PC)</option>
+        </select>
+      </div>
+      <div class="grid2">
+        <div class="ctl">Voix <select id="o-tts-voice"></select></div>
+        <div class="ctl">Vitesse <input id="o-tts-speed" type="number" min="0.5" max="2" step="0.1" value="1"></div>
+      </div>
       <label class="chk">Lire les réponses à voix haute <input id="o-tts" type="checkbox"></label>
+      <button id="tts-test" class="outlined"><span class="ms">volume_up</span>Essayer la voix</button>
+      <div class="hint" id="tts-hint"></div>
     </div>
     <div class="card">
       <h3><span class="ms">data_usage</span>Contexte</h3>
@@ -476,6 +493,7 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
           <li><b>CPU (WASM) avec Gemma 4 E4B</b> → dépasse la limite de 4 Go de WebAssembly. E2B fonctionne mais lentement (~1 tok/s).</li>
           <li><b>Correctif Qualcomm « Jamais » sur Adreno 6xx</b> → les réponses sortent vides.</li>
           <li><b>Contexte 16k ou 32k sur téléphone</b> → le cache du modèle grossit, risque de manque de mémoire.</li>
+          <li><b>Voix Supertonic ou Kokoro sur téléphone</b> → s'ajoute à la mémoire du modèle de langage (~0,3 à 0,5 Go) : avec Gemma 4 E2B, préférez la voix du système.</li>
           <li><b>NPU sous Linux</b> → ne plante pas, mais calcule sur le CPU (lent).</li>
         </ul>
         <div class="hint">Après un plantage, la page passe en mode économe et le signale ; vous pouvez l'annuler.</div>
@@ -1050,6 +1068,77 @@ function installWgslFix() {
   GPUAdapter.prototype.__fixInstalled = true;
 }
 
+// ---------------------------------------------------------------------------
+// Synthèse vocale (lecture des réponses), dans une instance séparée de ce même worker :
+//  - Supertonic 2 (transformers.js / ONNX) : ~260 Mo, ~4× plus rapide que le temps réel sur téléphone (WebGPU) ;
+//  - Kokoro 82M (MediaPipe / LiteRT) : ~295 Mo (voix ff_siwis en français, af_heart en anglais) ; lent sur téléphone (RTF 1,7 mesuré).
+// Le texte arrive par morceaux de une ou deux phrases, avec sa langue (« fr » ou « en »).
+// ---------------------------------------------------------------------------
+const MP_AUDIO = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3";
+const ST_REPO = "onnx-community/Supertonic-TTS-2-ONNX";
+let tts = null, ttsName = "";
+async function ttsLoad({ name }) {
+  if (tts && ttsName === name) return {};
+  try { await tts?.close(); } catch {}
+  tts = null; ttsName = "";
+  const t0 = performance.now();
+  // navigator.gpu peut exister sans adaptateur utilisable (pilote absent, liste noire) : on vérifie.
+  let gpu = false; try { gpu = !!(await self.navigator?.gpu?.requestAdapter()); } catch {}
+  if (name === "supertonic") {
+    await importTjs();
+    const { pipeline } = await import(TJS_URL);
+    let last = 0;
+    const opt = (device) => ({ device, progress_callback: (p) => { if (p.status === "progress" && p.total > 5e6 && performance.now() - last > 250) { last = performance.now(); post({ type: "tts-progress", file: p.file, loaded: p.loaded, total: p.total }); } } });
+    let pipe;
+    try { pipe = await pipeline("text-to-speech", ST_REPO, opt(gpu ? "webgpu" : "wasm")); }
+    catch (e) {
+      if (!gpu) throw e;
+      post({ type: "log", text: "voix : WebGPU indisponible (" + String(e?.message || e).slice(0, 200) + "), passage sur CPU" });
+      gpu = false; pipe = await pipeline("text-to-speech", ST_REPO, opt("wasm"));
+    }
+    const voices = {};
+    tts = {
+      async synth(text, { voice, speed, lang }) {
+        voice = /^[FM][1-5]$/.test(voice) ? voice : "F1";
+        if (!voices[voice]) {
+          const r = await fetch(`https://huggingface.co/${ST_REPO}/resolve/main/voices/${voice}.bin`);
+          if (!r.ok) throw new Error(`voix ${voice} : HTTP ${r.status}`);
+          voices[voice] = new Float32Array(await r.arrayBuffer());
+        }
+        const out = await pipe(`<${lang}>${text}</${lang}>`, { speaker_embeddings: voices[voice], num_inference_steps: 5, speed: 1.05 * speed });
+        return { samples: out.audio, rate: out.sampling_rate };
+      },
+      close: () => pipe.dispose?.(),
+    };
+  } else if (name === "kokoro") {
+    const { FilesetResolver, TextToSpeech } = await import(MP_AUDIO + "/+esm");
+    const fileset = await FilesetResolver.forAudioTasks(MP_AUDIO + "/wasm");
+    const url = `https://huggingface.co/litert-community/Kokoro-82M/resolve/main/${gpu ? "kokoro_int8_gpu_fp16" : "kokoro_int8_fp16"}.litertlm`;
+    // Même cache que les modèles LiteRT-LM : téléchargé une fois, visible dans « Modèles téléchargés ».
+    const blob = await cachedBlob(url, 295e6, (l, t) => post({ type: "tts-progress", file: url.split("/").pop(), loaded: l, total: t || l }));
+    post({ type: "tts-progress", phase: "init" });
+    const k = await TextToSpeech.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: blob.stream().getReader(), delegate: gpu ? "GPU" : "CPU" }, defaultVoiceId: "ff_siwis", speakingRate: 1 });
+    let rate = 1;
+    tts = {
+      async synth(text, { speed, lang }) {
+        if (speed !== rate) { rate = speed; await k.setOptions?.({ speakingRate: speed }); }
+        const r = await k.synthesize(text, lang === "en" ? { voiceId: "af_heart", locale: "en" } : { voiceId: "ff_siwis", locale: "fr" });
+        return { samples: r.samples, rate: r.sampleRateHz };
+      },
+      close: () => k.close(),
+    };
+  } else throw new Error("moteur de voix inconnu : " + name);
+  ttsName = name;
+  post({ type: "log", text: `voix ${name} prête en ${((performance.now() - t0) / 1000).toFixed(1)} s (${gpu ? "WebGPU" : "CPU"})` });
+  return {};
+}
+async function ttsSpeak({ text, voice, speed, lang }) {
+  if (!tts) throw new Error("voix non chargée");
+  const t0 = performance.now(), r = await tts.synth(text, { voice, speed, lang: lang === "en" ? "en" : "fr" });
+  const samples = new Float32Array(r.samples); // copie : on transfère un tampon qui n'appartient qu'à nous
+  return { samples, rate: r.rate, synthS: (performance.now() - t0) / 1000 };
+}
+
 self.addEventListener("error", (e) => post({ type: "log", level: "error", text: "worker : " + e.message }));
 self.addEventListener("unhandledrejection", (e) => post({ type: "log", level: "error", text: "worker (promesse) : " + String(e.reason?.stack || e.reason).slice(0, 1500) }));
 post({ type: "log", text: "worker démarré" });
@@ -1064,6 +1153,16 @@ function forceGpu(power) {
 }
 
 self.onmessage = async ({ data }) => {
+  if (data.type === "tts-load" || data.type === "tts-speak") {
+    try {
+      if (data.type === "tts-load") { self.MOBILE = !!data.mobile; wgslFix = data.wgslFix || "auto"; installWgslFix(); }
+      const r = await (data.type === "tts-load" ? ttsLoad(data) : ttsSpeak(data));
+      self.postMessage({ type: "tts-done", reqId: data.reqId, ...r }, r.samples ? [r.samples.buffer] : []);
+    } catch (e) {
+      self.postMessage({ type: "tts-error", reqId: data.reqId, text: String(e?.message || e), stack: String(e?.stack || "").slice(0, 1500) });
+    }
+    return;
+  }
   if (data.debug) self.DEBUG = true;
   if (data.srcMode) self.SRC_MODE = data.srcMode;
   if (data.type === "load") { self.MOBILE = !!data.mobile; self.FORCE_VISION = !!data.forceVision; self.VISION_MODE = data.visionMode || "auto"; self.UNSAFE = !!data.unsafe; }
@@ -1093,7 +1192,9 @@ self.onmessage = async ({ data: d }) => {
   else if (d.type === "generate") {
     stopped = false; n++;
     const last = d.messages.at(-1).content.filter((c) => c.type === "text").map((c) => c.text).join(" ");
-    const reply = `Réponse ${n} — écho : ${last.slice(0, 400)}\n\n| Nom | Valeur |\n|:--|--:|\n| a | 1 |\n| b | 2 |\n\n\`\`\`js\nconst x = 42; // commentaire\n\`\`\`\n\nFormule $E = mc^2$ et\n$$\n\\int_0^1 x\\,dx = \\frac{1}{2}\n$$`;
+    // Pièces jointes reçues, signalées dans la réponse (les tests vérifient qu'elles sont bien renvoyées).
+    const att = (d.image ? "[image] " : "") + (d.audio ? "[audio] " : "");
+    const reply = `Réponse ${n} — ${att}écho : ${last.slice(0, 400)}\n\n| Nom | Valeur |\n|:--|--:|\n| a | 1 |\n| b | 2 |\n\n\`\`\`js\nconst x = 42; // commentaire\n\`\`\`\n\nFormule $E = mc^2$ et\n$$\n\\int_0^1 x\\,dx = \\frac{1}{2}\n$$`;
     let out = "";
     for (const ch of reply.match(/[\s\S]{1,12}/g)) {
       if (stopped) break;
@@ -1157,10 +1258,21 @@ const EN = {
   "Démarrer": "Start", "Explique-moi un concept simplement": "Explain a concept simply", "Aide-moi à écrire un message": "Help me write a message", "Idées de recettes rapides": "Quick recipe ideas",
   "Réflexion": "Thinking", "Réflexion en cours…": "Thinking…", "Génération…": "Generating…", "Reprise de la conversation…": "Resuming the conversation…",
   "Modifier et renvoyer": "Edit and resend", "Message modifié": "Edited message", "Annuler": "Cancel", "La pièce jointe ne sera pas renvoyée.": "The attachment won't be resent.",
+  "La pièce jointe de ce message ne peut plus être renvoyée.": "This message's attachment can no longer be resent.",
   "Attendez la fin de la réponse pour modifier un message.": "Wait for the answer to finish before editing a message.", "Attendez la fin de la réponse.": "Wait for the answer to finish.",
   "Démarrez le modèle pour renvoyer le message.": "Start the model to resend the message.",
   "Copier la réponse": "Copy answer", "Copier le code": "Copy code", "Lire à voix haute": "Read aloud", "Arrêter la lecture": "Stop reading", "Régénérer": "Regenerate",
-  "Lecture vocale indisponible dans ce navigateur.": "Speech is not available in this browser.", "Réponse copiée": "Answer copied",
+  "Lecture vocale indisponible dans ce navigateur.": "Speech is not available in this browser.",
+  "Voix": "Voice", "Synthèse vocale": "Speech engine", "Voix du système (rien à télécharger)": "System voice (nothing to download)",
+  "Supertonic 2 (260 Mo, rapide)": "Supertonic 2 (260 MB, fast)", "Kokoro (295 Mo · PC)": "Kokoro (295 MB · PC)", "Vitesse": "Speed",
+  "Essayer la voix": "Try the voice", "Automatique": "Automatic", "Femme": "Woman", "Homme": "Man", "Voix chargée ✓": "Voice loaded ✓",
+  "Chargement de la voix…": "Loading the voice…", "Préparation de la voix…": "Preparing the voice…",
+  "Bonjour ! Voici la voix qui lira mes réponses.": "Hello! This is the voice that will read my answers.",
+  "Voix installées sur l'appareil : rien à télécharger, qualité variable selon le système.": "Voices installed on the device: nothing to download, quality depends on the system.",
+  "Téléchargée une fois (~260 Mo), puis hors ligne. Rapide, y compris sur téléphone.": "Downloaded once (~260 MB), then offline. Fast, even on phones.",
+  "Téléchargée une fois (~295 Mo), puis hors ligne. Voix naturelle, mais lente sur téléphone (chargement de plusieurs minutes) : plutôt pour PC.": "Downloaded once (~295 MB), then offline. Natural voice, but slow on phones (several minutes to load): better on a PC.",
+  "Voix Supertonic ou Kokoro sur téléphone": "Supertonic or Kokoro voice on a phone",
+  "→ s'ajoute à la mémoire du modèle de langage (~0,3 à 0,5 Go) : avec Gemma 4 E2B, préférez la voix du système.": "→ adds to the language model's memory (~0.3 to 0.5 GB): with Gemma 4 E2B, prefer the system voice.", "Réponse copiée": "Answer copied",
   "Micro inaccessible : autorisez-le dans le navigateur.": "Microphone unavailable: allow it in the browser.",
   "Ce modèle ne prend pas l'audio. Choisissez Gemma 4 E2B ou E4B avec « Audio » activé dans les réglages.": "This model doesn't take audio. Choose Gemma 4 E2B or E4B with \"Audio\" turned on in settings.",
   "Audio indisponible : choisissez Gemma 4 E2B / E4B et activez « Audio » dans les réglages": "Audio unavailable: choose Gemma 4 E2B / E4B and turn on \"Audio\" in settings",
@@ -1191,6 +1303,7 @@ const EN = {
 };
 // Fragments (textes composés à la volée) : appliqués dans l'ordre quand il n'y a pas de correspondance exacte.
 const EN_RULES = [
+  [/^Téléchargement de la voix : /, "Downloading the voice: "], [/^Lecture impossible : /, "Can't read aloud: "],
   [/^Prêt · /, "Ready · "], [/^Téléchargement /, "Downloading "], [/^Initialisation : /, "Initializing: "], [/^Erreur : /, "Error: "], [/^Erreur worker : /, "Worker error: "],
   [/^Échec du chargement : /, "Loading failed: "], [/^Compression impossible : /, "Compression failed: "], [/^Compression du contexte \(résumé des anciens échanges\)/, "Compressing context (summarizing older messages)"],
   [/^Contexte compressé : /, "Context compressed: "], [/ messages résumés\)/, " messages summarized)"],
@@ -1830,7 +1943,10 @@ function onWorker({ data: m }) {
       ready = true; audioOk = !!m.audio; if (!audioOk) clearAudio();
       ctxMax = m.ctx || 0; ctxUsed = 0; ctxExact = false; setTimeout(() => { updateCtx(); updateOptHint(); }, 0);
       setTimeout(async () => { await refreshSys(); updateMem(); }, 1500); busy = false; textOnly = !!m.textOnly; if (textOnly) clearImage(); els.bar.style.display = "none";
-      setStatus(`Prêt · ${els.load.dataset.cfg}`, "ready"); refresh(); if (!matchMedia("(pointer: coarse)").matches) els.input.focus(); if ($("empty")) { $("empty").remove(); showEmpty(); } setTimeout(primeHistory, 0); break;
+      setStatus(`Prêt · ${els.load.dataset.cfg}`, "ready"); refresh(); if (!matchMedia("(pointer: coarse)").matches) els.input.focus(); if ($("empty")) { $("empty").remove(); showEmpty(); } setTimeout(primeHistory, 0);
+      // Lecture automatique : la voix est préparée tout de suite pour que la première réponse soit lue sans attendre.
+      if ($("o-tts").checked && TTS_NEURAL.has(ttsEngine())) setTimeout(() => ttsEnsure().catch(() => {}), 2000);
+      break;
     case "update": renderBot(m.text, `${m.nTok} tokens · ${m.tps.toFixed(1)} tok/s`); break;
     case "complete": {
       const { answer } = parse(m.text);
@@ -2111,7 +2227,7 @@ function renderBot(raw, meta, done) {
 
 // ---------- Options (mémorisées sur l'appareil) ----------
 const OPT_KEY = "gemma4-options-v1";
-const optEls = { tts: $("o-tts"), ctx: $("o-ctx"), topk: $("o-topk"), topp: $("o-topp"), comp: $("o-comp"), thr: $("o-thr"), sys: $("o-sys"),
+const optEls = { tts: $("o-tts"), ttsengine: $("o-tts-engine"), ttsspeed: $("o-tts-speed"), ctx: $("o-ctx"), topk: $("o-topk"), topp: $("o-topp"), comp: $("o-comp"), thr: $("o-thr"), sys: $("o-sys"),
   maxtok: els.maxtok, temp: els.temp, think: els.think, model: els.model, lite: $("o-lite"), audio: $("o-audio"), vision: $("o-vision"), fallback: $("o-fallback"), wgsl: $("o-wgsl"), unsafe: $("o-unsafe") };
 function saveOpts() {
   const o = {}; for (const [k, e] of Object.entries(optEls)) o[k] = e.type === "checkbox" ? e.checked : e.value;
@@ -2196,7 +2312,9 @@ async function convLoad() {
   let legacy = null; try { legacy = JSON.parse(localStorage.getItem(CONV_KEY)); } catch {}
   try {
     if (!useIdb) throw new Error("IndexedDB absent");
-    convs = (await idb("readonly", (st) => st.getAll())) || [];
+    const loaded = (await idb("readonly", (st) => st.getAll())) || [], ids = new Set(loaded.map((c) => c.id));
+    // Conversation commencée avant la fin de la lecture (rare) : gardée, pas écrasée.
+    convs = [...convs.filter((c) => !ids.has(c.id)), ...loaded];
     if (Array.isArray(legacy) && legacy.length) {
       const have = new Set(convs.map((c) => c.id)), add = legacy.filter((c) => c?.id && !have.has(c.id));
       await idb("readwrite", (st) => { for (const c of add) st.put(c); });
@@ -2206,7 +2324,7 @@ async function convLoad() {
     }
   } catch (e) {
     useIdb = false; jlog("error", "IndexedDB indisponible, repli sur localStorage : " + (e?.message || e));
-    convs = Array.isArray(legacy) ? legacy : [];
+    convs = [...convs, ...(Array.isArray(legacy) ? legacy.filter((c) => !convs.some((x) => x.id === c?.id)) : [])];
   }
 }
 // Écrit une conversation (ou, sans IndexedDB, toutes dans localStorage).
@@ -2450,10 +2568,11 @@ function docPill(doc) {
 function send(edited, extra = {}) {
   if (recorder && edited === undefined) { recorder.stop(); return; }
   const text = (edited ?? els.input.value).trim();
-  const pendingImage = edited === undefined ? pendingImageCur() : null, pendingAudio = edited === undefined ? pendingAudioCur() : null;
+  const pendingImage = edited === undefined ? pendingImageCur() : extra.image || null, pendingAudio = edited === undefined ? pendingAudioCur() : extra.audio || null;
   let doc = edited === undefined ? pendingDoc : extra.doc || null;
   if (!ready || busy || (!text && !pendingImage && !pendingAudio && !doc)) return;
   const o = opts();
+  stopSpeak();
   // Document trop long pour le contexte restant : on le tronque (et on le signale).
   if (doc) {
     const used = ctxExact ? ctxUsed : historyTokens();
@@ -2585,20 +2704,59 @@ els.chat.addEventListener("click", async (e) => {
   else if (b.dataset.act === "regen") regenerate(i);
 });
 // Régénérer : on renvoie le message utilisateur qui précède la réponse (avec son document éventuel).
-function regenerate(i) {
+async function regenerate(i) {
   const c = cur(); if (!c) return;
   let j = i - 1; while (j >= 0 && c.msgs[j].role !== "user") j--;
   if (j < 0) return;
-  const m = c.msgs[j];
-  resendFrom(j, m.text || (m.audioDur !== undefined ? AUDIO_Q() : m.doc ? "" : IMG_Q()), { doc: m.doc });
+  const m = c.msgs[j], x = await attachmentsOf(m);
+  if (attachmentLost(m, x)) {
+    // Sans sa pièce jointe, une question comme « Décris cette image. » ferait inventer une réponse.
+    if (!m.text) return snack(t("La pièce jointe de ce message ne peut plus être renvoyée."));
+    snack(t("La pièce jointe ne sera pas renvoyée."));
+  }
+  resendFrom(j, m.text || "", x);
 }
+// Pièces jointes d'un message enregistré, pour le renvoyer (modifier, régénérer) : l'audio est gardé dans
+// IndexedDB ; l'image n'existe plus qu'en miniature (320 px), suffisante pour que le modèle la revoie.
+async function attachmentsOf(m) {
+  const x = { doc: m.doc };
+  if (m.img && !textOnly) try { x.image = await (await fetch(m.img)).blob(); } catch {}
+  if (m.audio instanceof Blob && audioOk) try { x.audio = { wav: new Uint8Array(await m.audio.arrayBuffer()), dur: m.audioDur || 0 }; } catch {}
+  return x;
+}
+const attachmentLost = (m, x) => (!!m.img && !x.image) || (m.audioDur !== undefined && !x.audio);
+const canResend = (m) => (!m.img || !textOnly) && (m.audioDur === undefined || (m.audio instanceof Blob && audioOk));
 
-// ---------- Lecture vocale (synthèse du navigateur, sur l'appareil) ----------
-let speakingBtn = null;
+// ---------- Lecture des réponses à voix haute ----------
+// Voix du système : speechSynthesis (thread principal, rien à télécharger).
+// Supertonic / Kokoro : worker dédié (même code que le worker du modèle), audio joué par Web Audio.
+// Le texte est découpé en phrases : la première est lue pendant que la suivante est synthétisée.
+const TTS_NEURAL = new Set(["supertonic", "kokoro"]);
+const TTS_VOICES = {
+  supertonic: [1, 2, 3, 4, 5].map((n) => ["F" + n, "Femme", n]).concat([1, 2, 3, 4, 5].map((n) => ["M" + n, "Homme", n])),
+  kokoro: [["auto", "Siwis (fr) · Heart (en)"]],
+};
+const TTS_VOICE_KEY = "gemma4-tts-voices";
+const TTS = { worker: null, loaded: "", loading: null, ctx: null, session: 0, btn: null, nextT: 0, sources: [], pending: new Map(), reqId: 0 };
+const ttsEngine = () => $("o-tts-engine").value || "system";
+const ttsSpeed = () => Math.min(2, Math.max(0.5, +$("o-tts-speed").value || 1));
+
+// Texte lisible à voix haute : sans Markdown, code, formules, liens ni émojis ; chaque ligne finit par une ponctuation.
 function speechText(src) {
-  return src.replace(/```[\s\S]*?(```|$)/g, " ").replace(/\$\$[\s\S]*?\$\$/g, " ").replace(/`([^`]*)`/g, "$1")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*\|?\s*:?-{2,}.*$/gm, "").replace(/\|/g, ", ")
-    .replace(/^#+\s*/gm, "").replace(/[*_~>#]+/g, "").replace(/\n{2,}/g, ".\n").replace(/[ \t]+/g, " ").trim();
+  return (src || "")
+    .replace(/```[\s\S]*?(```|$)/g, "\n")
+    .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, "\n")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/^\s*\|?\s*:?-{2,}.*$/gm, "")
+    .replace(/\s*\|\s*/g, ", ").replace(/^, |, $/gm, "")
+    .replace(/^\s*(#{1,6}|>|[-*+•]|\d+[.)])\s+/gm, "")
+    .replace(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/gm, "")
+    .replace(/[*_~#]+/g, "")
+    .replace(/\p{Extended_Pictographic}️?/gu, "")
+    .split("\n").map((l) => l.trim()).filter(Boolean)
+    .map((l) => /[.!?:;,…]$/.test(l) ? l : l + ".").join(" ");
 }
 function guessLang(text) {
   const w = (text.toLowerCase().match(/[a-zàâçéèêëîïôûùüÿœ']+/g) || []).slice(0, 300);
@@ -2606,30 +2764,171 @@ function guessLang(text) {
   const en = w.filter((x) => /^(the|and|is|are|of|to|in|that|for|with|you|this|it|not|on|be|was|have|but|or|as)$/.test(x)).length;
   return fr === en ? LANG : fr > en ? "fr" : "en";
 }
+// Morceaux d'une ou deux phrases (≤ ~220 caractères), le premier court pour que la lecture démarre vite.
+// Fin de phrase = ponctuation suivie d'un espace : « 3.5 » ne coupe pas ; une phrase trop longue est
+// coupée aux virgules ou aux espaces, sans rien perdre.
+function ttsChunks(text) {
+  const out = []; let cur = "";
+  for (let sent of text.split(/(?<=[.!?…]["»”)]*)\s+/)) {
+    sent = sent.trim(); if (!sent) continue;
+    while (sent.length > 280) { let k = sent.lastIndexOf(", ", 260); if (k < 80) k = sent.lastIndexOf(" ", 260); if (k < 80) k = 260; out.push(sent.slice(0, k + 1).trim()); sent = sent.slice(k + 1).trim(); }
+    const max = out.length ? 220 : 90;
+    if (cur && (cur + " " + sent).length > max) { out.push(cur); cur = sent; } else cur = cur ? cur + " " + sent : sent;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function ttsWorker() {
+  if (TTS.worker) return TTS.worker;
+  const w = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
+  w.onmessage = ({ data: m }) => {
+    if (m.type === "log") { jlog(m.level || "voix", m.text); return; }
+    if (m.type === "tts-progress") { ttsHint(m.phase === "init" ? t("Préparation de la voix…") : t(`Téléchargement de la voix : ${Math.round(100 * m.loaded / m.total)} % (${fmtGB(m.loaded)} / ${fmtGB(m.total)})`)); return; }
+    const p = TTS.pending.get(m.reqId); if (!p) return;
+    TTS.pending.delete(m.reqId);
+    if (m.type === "tts-done") p.res(m);
+    else { jlog("error", "voix : " + m.text + (m.stack ? "\n" + m.stack : "")); p.rej(new Error(m.text)); }
+  };
+  w.onerror = (e) => { const err = new Error(e.message || "worker de la voix arrêté"); for (const p of TTS.pending.values()) p.rej(err); TTS.pending.clear(); ttsRelease(); };
+  return (TTS.worker = w);
+}
+function ttsCall(msg) {
+  return new Promise((res, rej) => { const reqId = ++TTS.reqId; TTS.pending.set(reqId, { res, rej }); ttsWorker().postMessage({ ...msg, reqId }); });
+}
+function ttsRelease() {
+  try { TTS.worker?.terminate(); } catch {}
+  TTS.worker = null; TTS.loaded = ""; TTS.loading = null;
+  for (const p of TTS.pending.values()) p.rej(new Error("voix déchargée")); TTS.pending.clear();
+}
+// Charge le moteur de voix choisi une seule fois ; un changement de moteur recrée le worker (mémoire libérée).
+function ttsEnsure(name = ttsEngine()) {
+  if (TTS.loaded === name) return Promise.resolve();
+  if (TTS.loading?.name === name) return TTS.loading.p;
+  if (TTS.loaded || TTS.loading) ttsRelease();
+  const q = new URLSearchParams(location.search);
+  ttsHint(t("Chargement de la voix…"));
+  const p = ttsCall({ type: "tts-load", name, mobile: !!caps.mobile, wgslFix: q.get("fix") || $("o-wgsl").value })
+    .then(() => { if (TTS.loading?.p === p) { TTS.loaded = name; TTS.loading = null; } ttsHint(); })
+    .catch((e) => { if (TTS.loading?.p === p) TTS.loading = null; ttsHint(); throw e; });
+  TTS.loading = { name, p };
+  return p;
+}
+
+// Web Audio doit être débloqué par un geste de l'utilisateur (iOS, Chrome) : on le fait au premier toucher.
+function audioCtx() {
+  if (!TTS.ctx) { const AC = window.AudioContext || window.webkitAudioContext; TTS.ctx = new AC(); }
+  if (TTS.ctx.state === "suspended") TTS.ctx.resume().catch(() => {});
+  return TTS.ctx;
+}
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (TTS_NEURAL.has(ttsEngine())) audioCtx(); }, { capture: true });
+
+// États d'un bouton de lecture : idle, loading (synthèse du premier morceau), playing.
+function setSay(btn, state) {
+  if (!btn) return;
+  if (btn.id === "tts-test") { btn.replaceChildren(icon(state === "idle" ? "volume_up" : state === "loading" ? "hourglass_top" : "stop_circle"), t(state === "idle" ? "Essayer la voix" : state === "loading" ? "Préparation…" : "Arrêter")); return; }
+  btn.classList.toggle("on", state !== "idle"); btn.classList.toggle("loading", state === "loading");
+  btn.replaceChildren(icon(state === "idle" ? "volume_up" : state === "loading" ? "hourglass_top" : "stop", "sm"));
+  btn.title = t(state === "idle" ? "Lire à voix haute" : "Arrêter la lecture"); btn.setAttribute("aria-label", btn.title);
+}
 function stopSpeak() {
+  TTS.session++;
+  for (const s of TTS.sources) { try { s.stop(); } catch {} }
+  TTS.sources = []; TTS.nextT = 0;
   try { speechSynthesis.cancel(); } catch {}
-  if (speakingBtn) { speakingBtn.classList.remove("on"); speakingBtn.replaceChildren(icon("volume_up", "sm")); speakingBtn.title = t("Lire à voix haute"); }
-  speakingBtn = null;
+  setSay(TTS.btn, "idle"); TTS.btn = null;
 }
-function speak(text, btn) {
-  if (!("speechSynthesis" in window)) return snack(t("Lecture vocale indisponible dans ce navigateur."));
-  const again = speakingBtn && speakingBtn === btn;
-  stopSpeak(); if (again) return;
-  const lang = guessLang(text), voices = speechSynthesis.getVoices().filter((v) => v.lang?.toLowerCase().startsWith(lang));
-  const voice = voices.find((v) => v.localService && /premium|enhanced|natural|neural/i.test(v.name)) || voices.find((v) => v.localService) || voices[0];
-  // Morceaux courts (≤ ~220 caractères) : Chrome coupe les énoncés longs au bout de ~15 s.
-  const parts = speechText(text).match(/[^.!?…\n]{1,220}(?:[.!?…]+|\n|$)|[^\s]{220}/g)?.map((x) => x.trim()).filter(Boolean) || [];
-  if (!parts.length) return;
-  speakingBtn = btn || null;
-  if (btn) { btn.classList.add("on"); btn.replaceChildren(icon("stop", "sm")); btn.title = t("Arrêter la lecture"); }
-  parts.forEach((p, k) => {
-    const u = new SpeechSynthesisUtterance(p); u.lang = lang === "fr" ? "fr-FR" : "en-US"; if (voice) u.voice = voice;
-    if (k === parts.length - 1) u.onend = () => { if (speakingBtn === btn) stopSpeak(); };
-    u.onerror = (ev) => { if (ev.error !== "interrupted" && ev.error !== "canceled") jlog("error", "synthèse vocale : " + ev.error); if (speakingBtn === btn) stopSpeak(); };
-    speechSynthesis.speak(u);
-  });
+// Lit un texte ; un second appui sur le même bouton arrête la lecture.
+async function speak(text, btn) {
+  if (btn && TTS.btn === btn) return stopSpeak();
+  stopSpeak();
+  const sess = TTS.session, engine = ttsEngine(), lang = guessLang(text), chunks = ttsChunks(speechText(text));
+  if (!chunks.length) return;
+  TTS.btn = btn || null; setSay(btn, "loading");
+  try {
+    if (engine === "system") await speakSystem(chunks, lang, sess, btn);
+    else await speakNeural(engine, chunks, lang, sess, btn);
+  } catch (e) {
+    if (sess === TTS.session) snack(t("Lecture impossible : ") + e.message);
+  } finally {
+    if (sess === TTS.session) { setSay(btn, "idle"); TTS.btn = null; }
+  }
 }
-try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.("voiceschanged", () => {}); } catch {}
+async function speakNeural(engine, chunks, lang, sess, btn) {
+  const ctx = audioCtx();
+  await ttsEnsure(engine);
+  const voice = $("o-tts-voice").value, speed = ttsSpeed();
+  const synth = (i) => { const p = ttsCall({ type: "tts-speak", text: chunks[i], voice, speed, lang }); p.catch(() => {}); return p; };
+  let next = synth(0);
+  for (let i = 0; i < chunks.length; i++) {
+    const r = await next;
+    if (sess !== TTS.session) return;
+    if (i + 1 < chunks.length) next = synth(i + 1); // la suivante se prépare pendant la lecture
+    const buf = ctx.createBuffer(1, r.samples.length, r.rate);
+    buf.copyToChannel(r.samples, 0);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+    const at = Math.max(ctx.currentTime + 0.05, TTS.nextT);
+    src.start(at); TTS.nextT = at + buf.duration; TTS.sources.push(src);
+    setSay(btn, "playing");
+  }
+  // Attend la fin du dernier morceau (ou un arrêt).
+  await new Promise((res) => { const tick = () => (sess !== TTS.session || ctx.currentTime >= TTS.nextT - 0.02 ? res() : setTimeout(tick, 150)); tick(); });
+}
+function systemVoices() { try { return speechSynthesis.getVoices().filter((v) => /^(fr|en)\b/i.test(v.lang || "")); } catch { return []; } }
+async function speakSystem(chunks, lang, sess, btn) {
+  if (!("speechSynthesis" in window)) throw new Error(t("Lecture vocale indisponible dans ce navigateur."));
+  const same = systemVoices().filter((v) => v.lang.toLowerCase().startsWith(lang)), want = same.find((v) => v.voiceURI === $("o-tts-voice").value);
+  // Voix choisie si elle parle la langue du texte, sinon la meilleure voix locale de cette langue.
+  const voice = want || same.find((v) => v.localService && /premium|enhanced|natural|neural/i.test(v.name)) || same.find((v) => v.localService) || same[0];
+  // Une phrase par énoncé : Chrome coupe les énoncés longs au bout d'une quinzaine de secondes.
+  for (const c of chunks) {
+    if (sess !== TTS.session) return;
+    await new Promise((res, rej) => {
+      const u = new SpeechSynthesisUtterance(c);
+      u.lang = voice?.lang || (lang === "fr" ? "fr-FR" : "en-US"); if (voice) u.voice = voice;
+      u.rate = ttsSpeed();
+      u.onstart = () => setSay(btn, "playing");
+      u.onend = res;
+      u.onerror = (e) => (e.error === "interrupted" || e.error === "canceled" ? res() : rej(new Error(e.error === "not-allowed" ? "le navigateur bloque la voix tant que la page n'a pas été touchée" : "voix du système : " + e.error)));
+      speechSynthesis.speak(u);
+    });
+  }
+}
+
+function ttsHint(progress) {
+  const e = ttsEngine(), base = {
+    system: "Voix installées sur l'appareil : rien à télécharger, qualité variable selon le système.",
+    supertonic: "Téléchargée une fois (~260 Mo), puis hors ligne. Rapide, y compris sur téléphone.",
+    kokoro: "Téléchargée une fois (~295 Mo), puis hors ligne. Voix naturelle, mais lente sur téléphone (chargement de plusieurs minutes) : plutôt pour PC.",
+  }[e];
+  $("tts-hint").textContent = progress || t(base) + (TTS_NEURAL.has(e) && TTS.loaded === e ? " " + t("Voix chargée ✓") : "");
+}
+function fillVoices() {
+  const e = ttsEngine(), sel = $("o-tts-voice");
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(TTS_VOICE_KEY)) || {}; } catch {}
+  const list = e === "system" ? [["", t("Automatique")], ...systemVoices().map((v) => [v.voiceURI, `${v.name} (${v.lang})`])]
+    : TTS_VOICES[e].map(([v, l, n]) => [v, n ? `${t(l)} ${n}` : l]);
+  sel.replaceChildren(...list.map(([v, l]) => new Option(l, v)));
+  for (const o of sel.options) o.setAttribute("data-noi18n", "");
+  if (list.some(([v]) => v === saved[e])) sel.value = saved[e];
+  ttsHint();
+}
+$("o-tts-engine").addEventListener("change", () => {
+  stopSpeak();
+  if (TTS.loaded && TTS.loaded !== ttsEngine()) ttsRelease(); // libère la mémoire de l'ancienne voix
+  fillVoices();
+});
+$("o-tts-voice").addEventListener("change", () => {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(TTS_VOICE_KEY)) || {}; } catch {}
+  saved[ttsEngine()] = $("o-tts-voice").value;
+  try { localStorage.setItem(TTS_VOICE_KEY, JSON.stringify(saved)); } catch {}
+});
+$("o-tts").addEventListener("change", () => {
+  if (!$("o-tts").checked) stopSpeak();
+  else if (ready && TTS_NEURAL.has(ttsEngine())) ttsEnsure().catch(() => {});
+});
+$("tts-test").onclick = () => speak(t("Bonjour ! Voici la voix qui lira mes réponses."), $("tts-test"));
+try { speechSynthesis.addEventListener?.("voiceschanged", () => { if (ttsEngine() === "system") fillVoices(); }); } catch {}
 
 // ---------- Assistants prédéfinis (remplissent le prompt système) ----------
 let syncPreset = () => {}, presetMark = () => {};
@@ -2687,16 +2986,16 @@ function startEdit(d) {
   const old = [...d.childNodes];
   const ta = document.createElement("textarea"); ta.value = m.text || ""; ta.rows = 1; ta.setAttribute("aria-label", t("Message modifié"));
   const bar = document.createElement("div"); bar.className = "editbar";
-  if (m.img || m.audioDur !== undefined) { const h = document.createElement("span"); h.className = "hint"; h.textContent = t("La pièce jointe ne sera pas renvoyée."); bar.appendChild(h); }
+  if (!canResend(m)) { const h = document.createElement("span"); h.className = "hint"; h.textContent = t("La pièce jointe ne sera pas renvoyée."); bar.appendChild(h); }
   const cancel = document.createElement("button"); cancel.textContent = t("Annuler");
   const ok = document.createElement("button"); ok.className = "primary"; ok.textContent = t("Envoyer");
   bar.append(cancel, ok);
   d.classList.add("editing"); d.replaceChildren(...(m.doc ? [docPill(m.doc)] : []), ta, bar);
-  const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; ok.disabled = !ta.value.trim() && !m.doc; };
+  const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; ok.disabled = !ta.value.trim() && !m.doc && !(canResend(m) && (m.img || m.audio)); };
   fit(); ta.oninput = fit; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   d._cancel = () => { d.classList.remove("editing"); d.replaceChildren(...old); d._cancel = null; };
   cancel.onclick = d._cancel;
-  ok.onclick = () => resendFrom(i, ta.value, { doc: m.doc });
+  ok.onclick = async () => { ok.disabled = true; resendFrom(i, ta.value, await attachmentsOf(m)); };
   ta.onkeydown = (e) => {
     if (e.key === "Escape") d._cancel();
     else if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ok.click(); }
@@ -2706,7 +3005,7 @@ function startEdit(d) {
 // messages affichés (un éventuel résumé de compression ne vaut plus), puis renvoie le texte modifié.
 function resendFrom(i, text, extra = {}) {
   text = text.trim(); const c = cur();
-  if ((!text && !extra.doc) || !c) return;
+  if ((!text && !extra.doc && !extra.image && !extra.audio) || !c) return;
   if (!ready || busy) return snack(t(ready ? "Attendez la fin de la réponse." : "Démarrez le modèle pour renvoyer le message."));
   stopSpeak();
   c.msgs = c.msgs.slice(0, i).filter((m) => m.role !== "sys");
@@ -2811,17 +3110,18 @@ function refresh() {
 // Libérer le modèle quand on quitte ou recharge la page : sinon Chrome garde l'ancienne page
 // (cache « précédent / suivant ») avec son worker et plusieurs Go de mémoire — ce qui faisait
 // planter le chargement suivant sur téléphone.
-function releaseModel() { try { worker?.terminate(); } catch {} worker = null; ready = false; freeObjectUrls(); }
+function releaseModel() { try { worker?.terminate(); } catch {} worker = null; ready = false; freeObjectUrls(); ttsRelease(); }
 addEventListener("pagehide", releaseModel);
 addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
 
 loadOpts();
-syncPreset(); presetMark(); $("thinkbtn")._sync(); $("ttsbtn")._sync();
+syncPreset(); presetMark(); $("thinkbtn")._sync(); $("ttsbtn")._sync(); fillVoices();
 refresh();
 convLoad().then(() => {
   let last = null; try { last = localStorage.getItem("gemma4-current"); } catch {}
-  if (!busy) openConv(convs.some((c) => c.id === last) ? last : null);
+  if (!busy && !curId) openConv(convs.some((c) => c.id === last) ? last : null);
+  else renderConvList();
   window.pocketBrainReady = true; // tests
 });
 detect().then(async () => {

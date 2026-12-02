@@ -72,6 +72,33 @@ test("actions sous la réponse : copier, lire à voix haute, régénérer", asyn
   await expect(page.locator('[data-act="regen"]')).toHaveCount(1);
 });
 
+test("lecture à voix haute : phrases longues lues en entier, nombres décimaux intacts", async ({ page }) => {
+  await start(page);
+  await load(page);
+  const long = "Pour préparer cette recette il faut d'abord faire chauffer une grande casserole d'eau salée, puis pendant que l'eau chauffe éplucher et émincer finement deux gousses d'ail, ensuite faire revenir l'ail dans l'huile d'olive à feu doux sans le laisser brunir, et enfin mélanger le tout avec les pâtes égouttées";
+  await ask(page, long + ". Le prix est de 3.5 euros.");
+  await page.locator(".msg.bot").last().locator('[data-act="speak"]').click();
+  await expect.poll(() => page.evaluate(() => window.__spoken.join(" "))).toContain("3.5 euros");
+  const spoken = await page.evaluate(() => window.__spoken.join(" "));
+  expect(spoken).toContain("Pour préparer cette recette");
+  expect(spoken).toContain("les pâtes égouttées");
+  expect(await page.evaluate(() => Math.max(...window.__spoken.map((x) => x.length)))).toBeLessThanOrEqual(280);
+});
+
+test("régénérer une réponse à une image : l'image est renvoyée", async ({ page }) => {
+  await start(page);
+  await load(page);
+  // PNG 1×1
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.locator("#imgfile").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png });
+  await page.locator("#send").click();
+  await expect(page.locator(".msg.bot .body p").first()).toContainText("[image]");
+  await expect.poll(() => page.evaluate(() => !!document.querySelector(".msg.user img")?.src)).toBe(true);
+  await page.waitForTimeout(300); // miniature enregistrée
+  await page.locator('[data-act="regen"]').click();
+  await expect(page.locator(".msg.bot .body p").first()).toContainText("Réponse 2 — [image]");
+});
+
 test("modifier un message et le renvoyer", async ({ page }) => {
   await start(page);
   await load(page);
