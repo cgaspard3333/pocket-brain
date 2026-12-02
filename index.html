@@ -3075,8 +3075,9 @@ function streamSpeech(answer, final) {
   }
   const st = speechText(stable);
   if (!streamQ && st.length < 2) return;
-  // Langue décidée sur le début de la réponse (au moins ~60 caractères, ou la réponse entière).
-  if (!streamQ) { if (!final && st.length < 60) return; streamQ = speechQueue(null, guessLang(stable)); streamQ.fed = 0; }
+  // Langue décidée sur la première phrase (au moins ~20 caractères, ou la réponse entière) ; à égalité,
+  // la langue de l'interface. Attendre davantage retardait le premier son quand la réponse commence court.
+  if (!streamQ) { if (!final && st.length < 20) return; streamQ = speechQueue(null, guessLang(stable)); streamQ.fed = 0; }
   const q = streamQ;
   if (st.length > q.fed) { q.push(st.slice(q.fed), q.fed === 0); q.fed = st.length; }
   if (final) { q.end(); streamQ = null; }
