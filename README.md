@@ -38,3 +38,9 @@ Les tests utilisent Google Chrome installé sur la machine (`PW_CHANNEL=chromium
 - `shader_repro.html` : repro minimale d'un bug de compilation WebGPU sur Adreno 6xx (`f16` + `textureStore`),
   contourné dans la page par une réécriture des shaders.
 - `tools/phone_repro.sh`, `tools/phone_matrix.sh` : essais reproductibles sur un téléphone Android via ADB.
+- `tools/phone_voice_test.sh [voix] [--fresh]` : lecture vocale sur un téléphone Android (Gemma 4 E2B + voix en
+  lecture automatique). Le son est intercepté (le téléphone reste silencieux) ; le script mesure le premier son,
+  les blancs et la mémoire libre, détecte un plantage de l'onglet à la seconde et redémarre alors Chrome. Le
+  modèle déjà chargé est réutilisé d'un essai à l'autre ; `--fresh` repart de zéro. S'appuie sur
+  `tools/phone_cdp.mjs` (pilotage d'un onglet du téléphone par le protocole DevTools) et
+  `tools/phone_voice_scenario.js`. `LOCAL_PORT` : port de `serve.py` sur le PC si 8765 est pris.

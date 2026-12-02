@@ -1402,7 +1402,8 @@ const EN = {
   "Voix": "Voice", "Synthèse vocale": "Speech engine", "Voix du système (rien à télécharger)": "System voice (nothing to download)",
   "Supertonic 2 (260 Mo, rapide sur PC)": "Supertonic 2 (260 MB, fast on a PC)", "Pocket TTS · Kyutai (115 Mo, français)": "Pocket TTS · Kyutai (115 MB, French)",
   "Kyutai Pocket TTS, téléchargée une fois (~115 Mo), puis hors ligne. Voix française naturelle, sur le processeur. Les réponses en anglais sont lues par la voix du système ; la vitesse ne s'applique pas.": "Kyutai Pocket TTS, downloaded once (~115 MB), then offline. Natural French voice, on the CPU. English answers are read by the system voice; speed doesn't apply.", "Kokoro (295 Mo · PC)": "Kokoro (295 MB · PC)", "Vitesse": "Speed",
-  "Essayer la voix": "Try the voice", "Automatique": "Automatic", "Femme": "Woman", "Homme": "Man", "Voix chargée ✓": "Voice loaded ✓",
+  "Essayer la voix": "Try the voice",
+  "Conseil : fermez les autres applications avant le chargement, le modèle a besoin d'environ 3 Go de mémoire libre.": "Tip: close other apps before loading, the model needs about 3 GB of free memory.", "Automatique": "Automatic", "Femme": "Woman", "Homme": "Man", "Voix chargée ✓": "Voice loaded ✓",
   "Chargement de la voix…": "Loading the voice…", "Préparation de la voix…": "Preparing the voice…",
   "Bonjour ! Voici la voix qui lira mes réponses.": "Hello! This is the voice that will read my answers.",
   "Voix installées sur l'appareil : rien à télécharger, qualité variable selon le système.": "Voices installed on the device: nothing to download, quality depends on the system.",
@@ -1440,7 +1441,7 @@ const EN = {
 };
 // Fragments (textes composés à la volée) : appliqués dans l'ordre quand il n'y a pas de correspondance exacte.
 const EN_RULES = [
-  [/^Téléchargement de la voix : /, "Downloading the voice: "], [/^Lecture impossible : /, "Can't read aloud: "],
+  [/^Téléchargement de la voix : /, "Downloading the voice: "], [" Fermez les autres applications ouvertes avant de relancer.", " Close other open apps before retrying."], [/^Lecture impossible : /, "Can't read aloud: "],
   [/^Prêt · /, "Ready · "], [/^Téléchargement /, "Downloading "], [/^Initialisation : /, "Initializing: "], [/^Erreur : /, "Error: "], [/^Erreur worker : /, "Worker error: "],
   [/^Échec du chargement : /, "Loading failed: "], [/^Compression impossible : /, "Compression failed: "], [/^Compression du contexte \(résumé des anciens échanges\)/, "Compressing context (summarizing older messages)"],
   [/^Contexte compressé : /, "Context compressed: "], [/ messages résumés\)/, " messages summarized)"],
@@ -2024,7 +2025,7 @@ function checkPreviousCrash() {
   const was = els.model.value, l = lighter(prev.model);
   setLite(true);
   if (l) { els.model.value = l; saveOpts(); updateChoices(); }
-  snack(`${MODELS[prev.model]?.name || prev.model} a manqué de mémoire. Mode économe activé${l ? `, ${MODELS[l].name} sélectionné` : ""}.`, "Annuler", () => { setLite(false); els.model.value = was; saveOpts(); updateChoices(); });
+  snack(`${MODELS[prev.model]?.name || prev.model} a manqué de mémoire. Mode économe activé${l ? `, ${MODELS[l].name} sélectionné` : ""}.${caps.mobile ? " Fermez les autres applications ouvertes avant de relancer." : ""}`, "Annuler", () => { setLite(false); els.model.value = was; saveOpts(); updateChoices(); });
 }
 els.load.onclick = async () => {
   if (busy) return;
@@ -2041,6 +2042,11 @@ els.load.onclick = async () => {
     }
     try { await navigator.storage.persist?.(); } catch {}
   }
+  // Téléphone : un onglet est coupé dès que la mémoire manque (Gemma 4 E2B plante sous ~3 Go libres sur un
+  // téléphone de 8 Go). Le navigateur ne donne pas la mémoire libre : on le conseille, une fois par session.
+  let tipped = false; try { tipped = sessionStorage.getItem("pb-memtip") === "1"; sessionStorage.setItem("pb-memtip", "1"); } catch {}
+  if (caps.mobile && !tipped && cfg.model !== "Q06" && !new URLSearchParams(location.search).has("fake"))
+    snack(t("Conseil : fermez les autres applications avant le chargement, le modèle a besoin d'environ 3 Go de mémoire libre."));
   startLoad(cfg);
 };
 els.hw.onchange = els.engine.onchange = els.model.onchange = els.dtype.onchange = () => updateChoices();
@@ -3055,24 +3061,24 @@ async function speakNeural(q) {
   const ctx = audioCtx();
   await ttsEnsure(q.engine);
   const voice = $("o-tts-voice").value, speed = ttsSpeed();
-  const play = (p) => {
+  const play = (p, startOfSentence) => {
     const buf = ctx.createBuffer(1, p.samples.length, p.rate); buf.copyToChannel(p.samples, 0);
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
     const at = Math.max(ctx.currentTime + 0.03, TTS.nextT);
-    if (TTS.nextT && at > TTS.nextT + 0.05) jlog("voix", `blanc de ${(at - TTS.nextT).toFixed(2)} s (synthèse en retard)`);
+    if (TTS.nextT && at > TTS.nextT + 0.05) jlog("voix", `blanc de ${(at - TTS.nextT).toFixed(2)} s ${startOfSentence ? "entre deux phrases" : "au milieu d'une phrase"} (synthèse en retard)`);
     src.start(at); TTS.nextT = at + buf.duration; TTS.sources.push(src);
     q.state("playing");
   };
   for (let c = await q.next(); c !== undefined; c = await q.next()) {
     if (q.sess !== TTS.session) return;
     const est = TTS.sPerChar * c.length; let held = [], heldDur = 0, started = false, got = 0;
-    const flush = () => { held.forEach(play); held = []; heldDur = 0; started = true; };
+    const flush = () => { held.forEach((p, i) => play(p, i === 0 && !started)); held = []; heldDur = 0; started = true; };
     const r = await ttsCall({ type: "tts-speak", text: c, voice, speed, lang: q.lang }, (m) => {
       if (q.sess !== TTS.session) return;
       const part = { samples: m.samples, rate: m.rate, dur: m.samples.length / m.rate }; got += part.dur;
       const mode = busy && ready ? "gen" : "idle"; // le modèle de langage est-il en train d'écrire ?
       if (m.gen > 1) TTS.rtf[mode] = 0.6 * TTS.rtf[mode] + 0.4 * (m.elapsed / m.gen);
-      if (started) return play(part);
+      if (started) return play(part, false);
       held.push(part); heldDur += part.dur;
       const rtf = TTS.rtf[mode], ahead = Math.max(0, TTS.nextT - ctx.currentTime) + heldDur;
       if (ahead >= (rtf > 1 ? est * (1 - 1 / rtf) + 0.3 : 0)) flush();
