@@ -1172,11 +1172,43 @@ const F16 = (() => { const t = new Float32Array(65536); for (let h = 0; h < 6553
   t[h] = e === 0 ? s * m * 2 ** -24 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15); } return t; })();
 const halfs = (u16, a = 0, b = u16.length) => { const o = new Float32Array(b - a); for (let i = a; i < b; i++) o[i - a] = F16[u16[i]]; return o; };
 function gauss(std) { let u = 0; while (!u) u = Math.random(); return std * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); }
+// Tokenizer Unigram (sentencepiece) de Pocket TTS : Prepend « ▁ » + Metaspace (coupure avant chaque « ▁ »), meilleur
+// découpage (Viterbi) sur le vocabulaire, octets UTF-8 en repli. Identique à `tokenizers` (Hugging Face) sur nos
+// phrases de test ; évite de charger transformers.js dans le worker de la voix (mémoire).
+function unigram(tj) {
+  const vocab = tj.model.vocab, ids = new Map(), score = new Float64Array(vocab.length);
+  const special = new Set((tj.added_tokens || []).map((t) => t.id));
+  vocab.forEach(([p, s], i) => { score[i] = s; if (!special.has(i) && !/^<0x[0-9A-F]{2}>$/.test(p)) ids.set(p, i); });
+  let maxLen = 1, minScore = Infinity; for (const [p, i] of ids) { maxLen = Math.max(maxLen, [...p].length); minScore = Math.min(minScore, score[i]); }
+  const unkScore = minScore - 10, byteId = (b) => vocab.findIndex(([p]) => p === `<0x${b.toString(16).toUpperCase().padStart(2, "0")}>`);
+  const bytes = Array.from({ length: 256 }, (_, b) => byteId(b)), enc = new TextEncoder();
+  const word = (w, out) => {
+    const ch = [...w], n = ch.length, best = new Float64Array(n + 1).fill(-Infinity), from = new Int32Array(n + 1), tok = new Int32Array(n + 1);
+    best[0] = 0;
+    for (let i = 0; i < n; i++) {
+      if (best[i] === -Infinity) continue;
+      let sub = "", single = false;
+      for (let j = i; j < Math.min(n, i + maxLen); j++) {
+        sub += ch[j]; const id = ids.get(sub);
+        if (id === undefined) continue;
+        if (j === i) single = true;
+        const sc = best[i] + score[id];
+        if (sc > best[j + 1]) { best[j + 1] = sc; from[j + 1] = i; tok[j + 1] = id; }
+      }
+      if (!single && best[i] + unkScore > best[i + 1]) { best[i + 1] = best[i] + unkScore; from[i + 1] = i; tok[i + 1] = -1; }
+    }
+    const seq = []; for (let k = n; k > 0; k = from[k]) seq.push([from[k], tok[k]]);
+    for (const [i, id] of seq.reverse()) { if (id >= 0) out.push(id); else for (const b of enc.encode(ch[i])) out.push(bytes[b]); }
+  };
+  return (text) => { const out = []; for (const w of ("▁" + text.replace(/ /g, "▁")).split(/(?=▁)/)) if (w) word(w, out); return out; };
+}
 async function pocketLoad() {
   const ort = await import(ORT_URL + "ort.wasm.min.mjs");
   ort.env.wasm.wasmPaths = ORT_URL;
   ort.env.wasm.numThreads = !self.crossOriginIsolated ? 1 : self.TTS_THREADS || Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 2));
   const total = Object.values(PT_FILES).reduce((a, b) => a + b, 0); let done = 0;
+  // Formats essayés : MatMulNBits 4 et 8 bits (convertis depuis l'int8). Même vitesse sur PC, 2,7× plus lent
+  // sur téléphone (ARM) : l'int8 dynamique reste le meilleur choix.
   const file = async (f) => { const b = await cachedBlob(PT_URL + f, PT_FILES[f], (l) => post({ type: "tts-progress", file: f, loaded: done + l, total })); done += PT_FILES[f]; return new Uint8Array(await b.arrayBuffer()); };
   const json = async (f) => JSON.parse(new TextDecoder().decode(await file(f)));
   const M = await json("manifest.json"), tokJson = await json("tokenizer.json");
@@ -1186,9 +1218,7 @@ async function pocketLoad() {
   const flow = await ort.InferenceSession.create(await file("flow_lm_flow_int8.onnx"), opt);
   const dec = await ort.InferenceSession.create(await file("mimi_decoder_int8.onnx"), opt);
   post({ type: "tts-progress", phase: "init" });
-  await importTjs();
-  const { PreTrainedTokenizer } = await import(TJS_URL);
-  const tok = new PreTrainedTokenizer(tokJson, {});
+  const encode = unigram(tokJson);
   const T = (type, data, dims) => new ort.Tensor(type, data, dims);
   const D = M.conditioning_dim, H = M.flow_layers[0].heads, HD = M.flow_layers[0].head_dim, V = M.voices[M.default_voice];
   // État de la voix : cache clé/valeur [2, 1, n, 16, 64] par couche, à la suite dans le fichier.
@@ -1211,7 +1241,7 @@ async function pocketLoad() {
   // emit(audio, fréquence) est appelé pour chaque paquet décodé (6 images ≈ 0,5 s) pendant la génération.
   return async function stream(raw, _opts, emit) {
     const t0 = performance.now(), { text, guess } = prepare(raw);
-    const ids = tok.encode(text, { add_special_tokens: false });
+    const ids = encode(text);
     const emb = new Float32Array(ids.length * D);
     ids.forEach((id, k) => { for (let j = 0; j < D; j++) emb[k * D + j] = F16[table[id * D + j]]; });
     const feeds = { ...voiceFeeds };
@@ -1225,28 +1255,29 @@ async function pocketLoad() {
     M.mimi_states.forEach((e, i) => { const n = e.shape.reduce((a, b) => a * b, 1);
       mf["mimi_" + i] = e.dtype === "bool" ? T("bool", new Uint8Array(n).fill(e.key === "first" ? 1 : 0), e.shape)
         : e.dtype === "int64" ? T("int64", new BigInt64Array(n), e.shape) : T("float32", new Float32Array(n), e.shape); });
-    const lat = []; let eos = null, done = 0, dur = 0;
+    const lat = []; let eos = null, done = 0, dur = 0, tMain = 0, tFlow = 0, tDec = 0, tc;
     const decode = async (upto) => {
       if (upto <= done) return;
       const blk = lat.slice(done, upto), data = new Float32Array(blk.length * 32); blk.forEach((x, k) => data.set(x, k * 32));
-      const o = await dec.run({ latent: T("float32", data, [1, blk.length, 32]), ...mf });
+      tc = performance.now(); const o = await dec.run({ latent: T("float32", data, [1, blk.length, 32]), ...mf }); tDec += performance.now() - tc;
       carry(mf, o, dec.outputNames); done = upto; dur += o.audio.data.length / M.sample_rate;
       emit(o.audio.data, M.sample_rate);
     };
     for (let step = 0; step < limit; step++) {
-      r = await main.run({ sequence: latent, text_embeddings: noText, ...feeds });
+      tc = performance.now(); r = await main.run({ sequence: latent, text_embeddings: noText, ...feeds }); tMain += performance.now() - tc;
       carry(feeds, r, main.outputNames);
       if (eos === null && step >= M.min_frames_before_eos && r.eos_logit.data[0] > M.eos_threshold) eos = step;
       if (eos !== null && step >= eos + after) break;
       const x = new Float32Array(32); for (let j = 0; j < 32; j++) x[j] = gauss(std);
-      const dir = (await flow.run({ c: r.conditioning, s: s0, t: t1, x: T("float32", x, [1, 32]) })).flow_dir.data;
+      tc = performance.now(); const dir = (await flow.run({ c: r.conditioning, s: s0, t: t1, x: T("float32", x, [1, 32]) })).flow_dir.data; tFlow += performance.now() - tc;
       for (let j = 0; j < 32; j++) x[j] += dir[j];
       lat.push(x); latent = T("float32", x, [1, 1, 32]);
+      // Paquets de 6 images (~0,5 s) : le son démarre vite ; 12 ou 24 ne vont pas plus vite (mesuré sur téléphone).
       if (lat.length - done >= 6) await decode(lat.length);
     }
     await decode(lat.length);
     const secs = (performance.now() - t0) / 1000;
-    post({ type: "log", level: "voix", text: `pocket : ${ids.length} tokens, ${lat.length} images, fin ${eos ?? "non détectée"}, ${dur.toFixed(1)} s d'audio en ${secs.toFixed(1)} s (${ort.env.wasm.numThreads} threads)` });
+    post({ type: "log", level: "voix", text: `pocket : ${ids.length} tokens, ${lat.length} images, fin ${eos ?? "non détectée"}, ${dur.toFixed(1)} s d'audio en ${secs.toFixed(1)} s (${ort.env.wasm.numThreads} threads ; principal ${(tMain / 1000).toFixed(1)} s, flow ${(tFlow / 1000).toFixed(1)} s, Mimi ${(tDec / 1000).toFixed(1)} s)` });
   };
 }
 // Synthèse d'un morceau, envoyée par paquets (« tts-part ») dès qu'ils sont prêts. Silence coupé au début de la
