@@ -173,8 +173,7 @@ details.think summary { cursor: pointer; font-weight: 500; white-space: normal; 
 
 /* État vide */
 #empty { margin: 12vh auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 16px; }
-#empty .logo { width: 64px; height: 64px; border-radius: 20px; background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow-sm); color: #7c4dff; display: grid; place-items: center; }
-#empty .logo .ms { font-size: 34px; font-variation-settings: "FILL" 1; }
+#empty .logo { width: 88px; height: 88px; border-radius: 22%; box-shadow: var(--shadow-sm); display: block; }
 #empty h2 { margin: 6px 0 0; font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
 #empty p { margin: 0; color: var(--on-surface-variant); font-size: 14px; max-width: 320px; }
 #start { margin-top: 10px; padding: 12px 22px 12px 18px; border-radius: 14px; font-size: 15px; box-shadow: var(--shadow-sm); }
@@ -2574,7 +2573,7 @@ async function thumbnail(file) {
 }
 function showEmpty() {
   const e = document.createElement("div"); e.id = "empty";
-  e.innerHTML = `<div class="logo"><span class="ms">auto_awesome</span></div><h2>Bonjour</h2><p>${ready ? "Posez une question ou envoyez une photo." : "Votre LLM préféré, en local. Rien ne quitte cet appareil."}</p>` +
+  e.innerHTML = `<img class="logo" src="icons/icon.svg" alt=""><h2>Bonjour</h2><p>${ready ? "Posez une question ou envoyez une photo." : "Votre LLM préféré, en local. Rien ne quitte cet appareil."}</p>` +
     (ready ? "" : `<button id="start" class="primary"><span class="ms">play_arrow</span>Démarrer</button>`);
   els.chat.appendChild(e);
   $("start")?.addEventListener("click", () => els.load.click());
