@@ -13,6 +13,15 @@ seuls les poids du modèle sont téléchargés une fois depuis Hugging Face puis
 - Assistants prédéfinis (traducteur, correcteur, aide au code…), interface en français ou en anglais.
 - Windows, macOS, Linux, Android, iOS. Sous Linux, Chrome peut demander `chrome://flags/#enable-vulkan` pour WebGPU.
 
+## Appli installable, hors ligne
+
+Pocket Brain est une PWA : « Installer l'appli » (réglages → Appareil, ou le menu du navigateur ; sur iPhone :
+Partager → « Sur l'écran d'accueil ») l'ajoute à l'écran d'accueil, en plein écran. Après un premier usage en
+ligne, tout fonctionne sans réseau : la page et les bibliothèques sont gardées par le service worker (`sw.js`),
+les modèles et les voix par la page elle-même. Installée, l'appli demande un stockage persistant (le
+navigateur n'efface plus les modèles quand l'appareil manque de place) et apparaît dans « Partager » des
+autres applis : un texte, une image, un PDF ou un fichier audio partagé arrive dans la zone de saisie.
+
 ## Lancer en local
 
 ```

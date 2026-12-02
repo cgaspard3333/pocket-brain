@@ -212,3 +212,29 @@ test("interface en anglais (contenu des messages non traduit)", async ({ page })
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.locator("#settings .sheethead")).toContainText("Réglages");
 });
+
+test("appli installable : manifeste, icônes et service worker", async ({ page, request }) => {
+  const man = await (await request.get("/manifest.webmanifest")).json();
+  expect(man.display).toBe("standalone");
+  for (const i of man.icons) expect((await request.get(i.src)).ok()).toBe(true);
+  await start(page);
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 15000 }).catch(() => page.reload());
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 15000 });
+  const shell = await page.evaluate(async () => (await (await caches.open("pb-shell-v1")).keys()).map((r) => new URL(r.url).pathname));
+  expect(shell).toContain("/index.html");
+});
+
+test("partager vers Pocket Brain : texte et fichier dans la zone de saisie", async ({ page }) => {
+  await start(page);
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 15000 }).catch(() => page.reload());
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 15000 });
+  await page.evaluate(async () => {
+    const fd = new FormData(); fd.append("text", "Résume ce texte.");
+    fd.append("files", new File(["Le chat dort sur le tapis."], "notes.txt", { type: "text/plain" }));
+    await fetch("share-target", { method: "POST", body: fd });
+  });
+  await page.goto("/?share=1");
+  await expect(page.locator("#input")).toHaveValue("Résume ce texte.");
+  await expect(page.locator("#docchip")).toContainText("notes.txt");
+  await expect(page).toHaveURL(/\/$/);
+});

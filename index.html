@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#f7f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
 <title>Pocket Brain</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pocket Brain">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">
 <style>
@@ -505,6 +512,7 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
       <div id="hwchips" class="chiprow"></div>
       <div class="info" id="caps"></div>
       <div class="info" id="store"><span id="storetext"></span></div>
+      <button id="install-btn" class="tonal" style="display:none"><span class="ms">install_mobile</span>Installer l'appli</button>
       <button id="cache-btn" class="outlined"><span class="ms">download_for_offline</span>Modèles téléchargés</button>
       <div id="diagbox"></div>
       <div id="cachepanel" hidden></div>
@@ -514,12 +522,14 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
 </aside>
 
 <script>
-// Hébergement statique sans en-têtes (GitHub Pages) : un service worker ajoute COOP/COEP,
-// puis la page se recharge une fois pour en profiter (multithread CPU). Inutile avec serve.py.
-if (!crossOriginIsolated && isSecureContext && "serviceWorker" in navigator) {
+// Service worker : appli installable et utilisable hors ligne, « Partager vers Pocket Brain ». Sur un
+// hébergement statique sans en-têtes (GitHub Pages), il ajoute aussi COOP/COEP : la page se recharge alors
+// une fois pour en profiter (multithread CPU).
+if (isSecureContext && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    if (crossOriginIsolated) return;
     let done = false; try { done = sessionStorage.getItem("coi-reload") === "1"; sessionStorage.setItem("coi-reload", "1"); } catch {}
-    if (!done && !crossOriginIsolated) location.reload();
+    if (!done) location.reload();
   }).catch(() => {});
 }
 </script>
@@ -786,8 +796,20 @@ async function loadLitert({ litert, mobile, lite, ctxOverride, ctxOpt, audio }) 
   const wasmDir = LITERT_URL.replace("/+esm", "/wasm/");
   self.Module = { locateFile: (f) => wasmDir + f };
   const B = L.Backend, be = B[litert.backend];
-  const r = await L.resolveModel(litert.uri, { backend: be });
-  const src = typeof r.model === "string" ? { url: r.model } : r.model;
+  // resolveModel interroge l'API Hugging Face (fichier et version du modèle) à chaque chargement : sans réseau,
+  // on reprend la dernière résolution réussie, et le fichier vient du cache.
+  const resolved = await caches.open("pb-resolve"), rkey = `https://pocket-brain.invalid/resolve?${encodeURIComponent(litert.uri + "|" + litert.backend)}`;
+  let src;
+  try {
+    const r = await L.resolveModel(litert.uri, { backend: be });
+    src = typeof r.model === "string" ? { url: r.model } : r.model;
+    resolved.put(rkey, new Response(JSON.stringify({ url: src.url, size: src.size }))).catch(() => {});
+  } catch (e) {
+    const hit = await resolved.match(rkey);
+    if (!hit) throw e;
+    src = await hit.json();
+    post({ type: "log", text: "hors ligne : modèle retrouvé dans le cache (" + String(e?.message || e).slice(0, 120) + ")" });
+  }
   const name = src.url.split("/").pop();
   post({ type: "log", text: `modèle : ${name} (${src.size ? (src.size / 1e9).toFixed(2) + " Go" : "taille inconnue"}), backend ${litert.backend}` });
   const blob = await cachedBlob(src.url, src.size, (l, t) => post({ type: "progress", loaded: l, total: t || l, file: name }));
@@ -1103,7 +1125,7 @@ async function ttsLoad({ name }) {
     // Contrôle sur GPU : « Bonjour. » doit durer environ une seconde, à un niveau normal. Sinon (calcul faux
     // sur ce GPU), on repasse sur CPU plutôt que de jouer du bruit.
     if (gpu) {
-      const embF1 = new Float32Array(await (await fetch(`https://huggingface.co/${ST_REPO}/resolve/main/voices/F1.bin`)).arrayBuffer());
+      const embF1 = new Float32Array(await (await cachedBlob(`https://huggingface.co/${ST_REPO}/resolve/main/voices/F1.bin`, 51712, () => {})).arrayBuffer());
       const o = await pipe("<fr>Bonjour.</fr>", { speaker_embeddings: embF1, num_inference_steps: 5 });
       const dur = o.audio.length / o.sampling_rate; let e = 0; for (const v of o.audio) e += v * v;
       const rms = Math.sqrt(e / Math.max(1, o.audio.length));
@@ -1116,10 +1138,9 @@ async function ttsLoad({ name }) {
     tts = {
       async synth(text, { voice, speed, lang }) {
         voice = /^[FM][1-5]$/.test(voice) ? voice : "F1";
-        if (!voices[voice]) {
-          const r = await fetch(`https://huggingface.co/${ST_REPO}/resolve/main/voices/${voice}.bin`);
-          if (!r.ok) throw new Error(`voix ${voice} : HTTP ${r.status}`);
-          voices[voice] = new Float32Array(await r.arrayBuffer());
+        if (!voices[voice]) { // gardée en cache : utilisable hors ligne
+          const b = await cachedBlob(`https://huggingface.co/${ST_REPO}/resolve/main/voices/${voice}.bin`, 51712, () => {});
+          voices[voice] = new Float32Array(await b.arrayBuffer());
         }
         const out = await pipe(`<${lang}>${text}</${lang}>`, { speaker_embeddings: voices[voice], num_inference_steps: 5, speed: 1.05 * speed });
         return { samples: out.audio, rate: out.sampling_rate };
@@ -1433,7 +1454,10 @@ const EN = {
   "Voix": "Voice", "Synthèse vocale": "Speech engine", "Voix du système (rien à télécharger)": "System voice (nothing to download)",
   "Supertonic 2 (260 Mo, rapide sur PC)": "Supertonic 2 (260 MB, fast on a PC)", "Pocket TTS · Kyutai (115 Mo, français)": "Pocket TTS · Kyutai (115 MB, French)",
   "Kyutai Pocket TTS, téléchargée une fois (~115 Mo), puis hors ligne. Voix française naturelle, sur le processeur. Les réponses en anglais sont lues par la voix du système ; la vitesse ne s'applique pas.": "Kyutai Pocket TTS, downloaded once (~115 MB), then offline. Natural French voice, on the CPU. English answers are read by the system voice; speed doesn't apply.", "Kokoro (295 Mo · PC)": "Kokoro (295 MB · PC)", "Vitesse": "Speed",
-  "Essayer la voix": "Try the voice",
+  "Essayer la voix": "Try the voice", "Installer l'appli": "Install the app",
+  "Appli installée : elle s'ouvre depuis l'écran d'accueil, même hors ligne.": "App installed: open it from the home screen, even offline.",
+  "Sur iPhone et iPad : bouton Partager de Safari, puis « Sur l'écran d'accueil ».": "On iPhone and iPad: Safari's Share button, then \"Add to Home Screen\".",
+  "Un seul fichier est joint à la fois : le premier a été gardé.": "Only one file can be attached at a time: the first one was kept.",
   "Conseil : fermez les autres applications avant le chargement, le modèle a besoin d'environ 3 Go de mémoire libre.": "Tip: close other apps before loading, the model needs about 3 GB of free memory.", "Automatique": "Automatic", "Femme": "Woman", "Homme": "Man", "Voix chargée ✓": "Voice loaded ✓",
   "Chargement de la voix…": "Loading the voice…", "Préparation de la voix…": "Preparing the voice…",
   "Bonjour ! Voici la voix qui lira mes réponses.": "Hello! This is the voice that will read my answers.",
@@ -3371,6 +3395,40 @@ addEventListener("pagehide", releaseModel);
 addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
 
+// ---------- Appli installable (PWA) ----------
+let installEvt = null;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const appleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function updateInstallBtn() { $("install-btn").style.display = !standalone() && (installEvt || appleMobile()) ? "" : "none"; }
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; updateInstallBtn(); });
+addEventListener("appinstalled", () => { installEvt = null; updateInstallBtn(); snack(t("Appli installée : elle s'ouvre depuis l'écran d'accueil, même hors ligne.")); });
+$("install-btn").onclick = async () => {
+  if (!installEvt) return snack(t("Sur iPhone et iPad : bouton Partager de Safari, puis « Sur l'écran d'accueil »."));
+  installEvt.prompt();
+  const r = await installEvt.userChoice.catch(() => null);
+  if (r?.outcome === "accepted") installEvt = null;
+  updateInstallBtn();
+};
+updateInstallBtn();
+// Appli installée : stockage persistant (le navigateur n'efface plus les modèles quand l'appareil manque de place).
+if (standalone()) navigator.storage?.persist?.().catch(() => {});
+
+// Contenu partagé depuis une autre appli (« Partager vers Pocket Brain ») : texte et fichier dans la zone de saisie.
+async function receiveShare() {
+  if (!new URLSearchParams(location.search).has("share")) return;
+  window.history.replaceState(null, "", location.pathname); // « history » seul = historique de la conversation
+  try {
+    const c = await caches.open("pb-share"), meta = await (await c.match("share/meta"))?.json();
+    if (!meta) return;
+    const text = [meta.title, meta.text, meta.url].filter(Boolean).join("\n");
+    if (text) { els.input.value = text; autosize(); updateSend(); }
+    const f = meta.files[0], r = f && (await c.match(f.key));
+    if (r) takeFile(new File([await r.blob()], f.name, { type: f.type }));
+    if (meta.files.length > 1) snack(t("Un seul fichier est joint à la fois : le premier a été gardé."));
+    for (const k of await c.keys()) await c.delete(k);
+  } catch (e) { jlog("error", "partage : " + e); }
+}
+
 loadOpts();
 syncPreset(); presetMark(); $("thinkbtn")._sync(); $("ttsbtn")._sync(); fillVoices();
 refresh();
@@ -3378,6 +3436,7 @@ convLoad().then(() => {
   let last = null; try { last = localStorage.getItem("gemma4-current"); } catch {}
   if (!busy && !curId) openConv(convs.some((c) => c.id === last) ? last : null);
   else renderConvList();
+  receiveShare();
   window.pocketBrainReady = true; // tests
 });
 detect().then(async () => {

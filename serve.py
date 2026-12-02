@@ -81,6 +81,8 @@ LOG_LOCK = threading.Lock()  # ThreadingHTTPServer : pas d'écritures entrelacé
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json"}
+
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         # require-corp (et non credentialless) : compris aussi par Safari et Firefox.
