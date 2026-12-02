@@ -45,7 +45,7 @@ function log(ev, data = {}) {
   const line = JSON.stringify(rec);
   console.log("[repro]", line);
   el.textContent += line + "\n";
-  try { fetch("/log", { method: "POST", body: line, keepalive: true }); } catch {}
+  try { fetch("/log", { method: "POST", body: line, keepalive: true }).catch(() => {}); } catch {}
 }
 addEventListener("error", (e) => log("window.error", { msg: String(e.message), src: e.filename, line: e.lineno }));
 addEventListener("unhandledrejection", (e) => log("unhandledrejection", { reason: String(e.reason?.stack || e.reason).slice(0, 800) }));

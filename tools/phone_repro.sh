@@ -6,6 +6,8 @@
 # Usage : tools/phone_repro.sh <id> "<paramètres URL de repro.html>" [timeout_s]
 # Ex.   : tools/phone_repro.sh e2b-artisan "model=hf://litert-community/gemma-4-E2B-it-litert-lm&backend=GPU_ARTISAN&ctx=1024"
 # Prérequis : serve.py lancé sur le port 8765 du PC.
+# Autre page : PAGE=tts_test.html tools/phone_repro.sh ph-tts-kokoro "engine=kokoro"
+#   (sans battement de cœur « hb », seuls DONE/FAIL, lmkd et le délai détectent la fin)
 set -u
 ID=$1; QUERY=$2; TIMEOUT=${3:-300}
 SERIAL=${ANDROID_SERIAL:-$(${ADB_BIN:-$HOME/Android/Sdk/platform-tools/adb} devices | awk 'NR>1 && $2=="device" {print $1; exit}')}
@@ -24,7 +26,7 @@ echo "$(date +%T) départ : $($ADB shell grep MemAvailable /proc/meminfo | awk '
 # Écran allumé : Android n'ouvre pas la page tant que le téléphone est en veille.
 $ADB shell input keyevent KEYCODE_WAKEUP; sleep 1
 # URL entre apostrophes : sinon le shell du téléphone coupe la commande aux « & ».
-$ADB shell "am start -a android.intent.action.VIEW -d 'http://localhost:8765/repro.html?$QUERY&run=1&id=$ID' com.android.chrome" >/dev/null
+$ADB shell "am start -a android.intent.action.VIEW -d 'http://localhost:8765/${PAGE:-repro.html}?$QUERY&run=1&id=$ID' com.android.chrome" >/dev/null
 START=$(date +%s); START_HMS=$(date -d @$((START + 6)) +%T)
 end=$(( START + TIMEOUT )); status=TIMEOUT; last_hb=$START; last_n=0
 while [ $(date +%s) -lt $end ]; do

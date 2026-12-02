@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banc TTS</title>
+<style>
+  :root { --bg: #fff; --text: #111; } @media (prefers-color-scheme: dark) { :root { --bg: #111; --text: #eee; } }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--text); font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<script type="module">
+// Banc de synthèse vocale dans le navigateur : ?engine=kokoro|kokoro-cpu|supertonic|webspeech&run=1&id=...
+// Chaque mesure est envoyée à /log (serve.py) ; l'audio produit y est joint en base64 (WAV 16 bits).
+const q = new URLSearchParams(location.search);
+const ENGINE = q.get("engine") || "kokoro", ID = q.get("id") || ENGINE;
+const TEXT = q.get("text") || "Bonjour ! Je suis un assistant qui fonctionne entièrement sur votre téléphone. Il fait beau à Bordeaux aujourd'hui.";
+const T0 = performance.now(), t = () => +((performance.now() - T0) / 1000).toFixed(2);
+const log = (ev, d = {}) => { const l = JSON.stringify({ id: ID, t: t(), ev, ...d }); document.body.append(l.slice(0, 400) + "\n"); fetch("/log", { method: "POST", body: l, keepalive: true }).catch(() => {}); };
+addEventListener("error", (e) => log("window.error", { msg: e.message }));
+addEventListener("unhandledrejection", (e) => log("unhandledrejection", { reason: String(e.reason?.stack || e.reason).slice(0, 800) }));
+
+// Contournement Adreno 6xx (f16 + textureStore) et comptage des pipelines WebGPU en échec.
+function splitTopLevel(s) {
+  const parts = []; let depth = 0, cur = "";
+  for (const ch of s) {
+    if (ch === "(" || ch === "<" && /vec\d$|array$|ptr$|texture_[a-z_0-9]*$/.test(cur)) depth++;
+    if (ch === ")" || ch === ">" && depth > 0 && /[a-z0-9_]$/.test(cur)) depth--;
+    if (ch === "," && depth === 0) { parts.push(cur); cur = ""; } else cur += ch;
+  }
+  parts.push(cur); return parts;
+}
+function fixWGSL(code) {
+  if (!/enable\s+f16/.test(code) || !code.includes("textureStore")) return code;
+  let out = "", i = 0, n = 0;
+  for (;;) {
+    const j = code.indexOf("textureStore(", i);
+    if (j < 0) { out += code.slice(i); break; }
+    let k = j + 13, depth = 1;
+    while (k < code.length && depth) { if (code[k] === "(") depth++; else if (code[k] === ")") depth--; k++; }
+    const args = code.slice(j + 13, k - 1);
+    const semi = code.indexOf(";", k);
+    const parts = splitTopLevel(args);
+    const last = parts.at(-1).trim();
+    if (semi === k && parts.length >= 3 && last.startsWith("vec4<f32>")) {
+      out += code.slice(i, j) + `{ var _ts${n} : vec4<f32> = ${last}; textureStore(${parts.slice(0, -1).join(",")}, _ts${n}); }`;
+      n++; i = semi + 1;
+    } else { out += code.slice(i, k); i = k; }
+  }
+  return out;
+}
+let pipeFail = 0, fixed = 0;
+if (self.GPUAdapter) {
+  const orig = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function (desc) {
+    const dev = await orig.call(this, desc);
+    const on = q.get("fix") === "1" || (q.get("fix") !== "0" && /qualcomm/i.test(this.info?.vendor || ""));
+    const csm = dev.createShaderModule.bind(dev);
+    dev.createShaderModule = (d) => { if (on) { const c = fixWGSL(d.code); if (c !== d.code) { fixed++; d = { ...d, code: c }; } } return csm(d); };
+    dev.addEventListener("uncapturederror", (e) => { if (pipeFail++ < 3) log("gpu.error", { msg: String(e.error?.message).split("\n")[0] }); });
+    dev.lost.then((i) => log("gpu.lost", { reason: i.reason, msg: i.message }));
+    if (q.get("debug") === "1") instrument(dev);
+    log("gpu.device", { vendor: this.info?.vendor, fix: on });
+    return dev;
+  };
+}
+setInterval(() => (pipeFail || fixed) && log("gpu.stats", { erreurs: pipeFail, shadersCorriges: fixed }), 4000);
+
+// --- Débogage (debug=1) : compte les appels WebGPU et repère les opérations qui ne se terminent jamais ---
+const G = { shaders: 0, pipes: 0, pipesAsync: 0, submits: 0, writes: 0, writeMB: 0, maps: 0, pending: new Map(), lastCall: "", lastShader: "" };
+let pid = 0;
+function track(kind, p, info) {
+  const k = ++pid; G.pending.set(k, { kind, info, t: performance.now() });
+  return p.then((v) => { G.pending.delete(k); return v; }, (e) => { G.pending.delete(k); log("gpu.reject", { kind, info, e: String(e?.message || e).slice(0, 300) }); throw e; });
+}
+function instrument(dev) {
+  const w = (name, fn) => { const o = dev[name].bind(dev); dev[name] = (...a) => { G.lastCall = name; return fn(o, ...a); }; };
+  w("createShaderModule", (o, d) => { G.shaders++; G.lastShader = d.code.slice(0, 160).replace(/\s+/g, " "); return o(d); });
+  w("createComputePipeline", (o, d) => { G.pipes++; return o(d); });
+  w("createComputePipelineAsync", (o, d) => { G.pipesAsync++; return track("pipelineAsync", o(d), (d.label || "") + " " + (d.compute?.entryPoint || "")); });
+  const qs = dev.queue.submit.bind(dev.queue); dev.queue.submit = (b) => { G.submits++; G.lastCall = "submit"; return qs(b); };
+  const qw = dev.queue.writeBuffer.bind(dev.queue); dev.queue.writeBuffer = (b, o, d, ...r) => { G.writes++; G.writeMB += (d.byteLength || 0) / 1048576; G.lastCall = "writeBuffer"; return qw(b, o, d, ...r); };
+  const qd = dev.queue.onSubmittedWorkDone.bind(dev.queue); dev.queue.onSubmittedWorkDone = () => track("onSubmittedWorkDone", qd(), "");
+  const cb = dev.createBuffer.bind(dev);
+  dev.createBuffer = (d) => { const b = cb(d); const m = b.mapAsync.bind(b); b.mapAsync = (...a) => { G.maps++; return track("mapAsync", m(...a), `${(d.size / 1048576).toFixed(1)} Mo`); }; return b; };
+  setInterval(() => {
+    const now = performance.now(), pend = [...G.pending.values()].map((p) => `${p.kind}${p.info ? "(" + p.info + ")" : ""} depuis ${((now - p.t) / 1000).toFixed(0)}s`);
+    log("gpu.hb", { shaders: G.shaders, pipelines: G.pipes, pipelinesAsync: G.pipesAsync, submits: G.submits, writes: G.writes, writeMo: +G.writeMB.toFixed(0), maps: G.maps, dernierAppel: G.lastCall, enAttente: pend.slice(0, 5) });
+  }, 2000);
+}
+// Journaux internes d'ONNX Runtime (warnings / erreurs) redirigés vers /log.
+if (q.get("debug") === "1") for (const lvl of ["warn", "error"]) { const o = console[lvl].bind(console); console[lvl] = (...a) => { o(...a); log("console." + lvl, { msg: a.map(String).join(" ").slice(0, 400) }); }; }
+
+function wavB64(samples, rate) {
+  const out = new DataView(new ArrayBuffer(44 + samples.length * 2)), w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); out.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE"); w(12, "fmt "); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); w(36, "data"); out.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 0x7fff, true);
+  let bin = ""; const u = new Uint8Array(out.buffer); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function report(samples, rate, tSynth) {
+  const dur = samples.length / rate;
+  log("synth.done", { synthS: +tSynth.toFixed(2), audioS: +dur.toFixed(2), rtf: +(tSynth / dur).toFixed(2), rate });
+  const b64 = wavB64(samples, rate);
+  // Écoute et téléchargement dans la page : fonctionne sur un hébergement statique (GitHub Pages).
+  const src = "data:audio/wav;base64," + b64, a = document.createElement("a");
+  a.href = src; a.download = `tts_${ID}.wav`; a.textContent = "télécharger le WAV";
+  const player = Object.assign(document.createElement("audio"), { controls: true, src });
+  document.body.append(player, " ", a, "\n");
+  // Banc local (serve.py) : l'audio est aussi enregistré dans logs/. Sans serveur, on continue.
+  // Envoi sans keepalive : keepalive limite le corps à 64 Ko.
+  return fetch("/log", { method: "POST", body: JSON.stringify({ id: ID, t: t(), ev: "audio", wav: b64 }) })
+    .then((r) => log(r.ok ? "audio.sent" : "audio.local", { http: r.status }), () => log("audio.local"));
+}
+
+async function kokoro(cpu) {
+  const { FilesetResolver, TextToSpeech } = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3/+esm");
+  const fileset = await FilesetResolver.forAudioTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3/wasm");
+  const url = `https://huggingface.co/litert-community/Kokoro-82M/resolve/main/${cpu ? "kokoro_int8_fp16" : "kokoro_int8_gpu_fp16"}.litertlm`;
+  log("load.start", { url, delegate: cpu ? "CPU" : "GPU" });
+  const tl = performance.now();
+  const tts = await TextToSpeech.createFromOptions(fileset, { baseOptions: { modelAssetPath: url, delegate: cpu ? "CPU" : "GPU" }, defaultVoiceId: "ff_siwis", speakingRate: 1.0 });
+  log("load.done", { s: +((performance.now() - tl) / 1000).toFixed(1) });
+  try { const v = await tts.listVoices(); log("voices", { n: v.length, fr: v.filter((x) => /^ff_|fr/.test(JSON.stringify(x))).map((x) => JSON.stringify(x)).slice(0, 4) }); } catch (e) { log("voices.err", { e: String(e) }); }
+  try {
+    await tts.synthesize("Test.", { voiceId: "ff_siwis", locale: "fr" }); // préchauffage
+    const ts = performance.now();
+    const r = await tts.synthesize(TEXT, { voiceId: "ff_siwis", locale: "fr" });
+    await report(r.samples, r.sampleRateHz, (performance.now() - ts) / 1000);
+  } finally { tts.close(); }
+}
+
+const seen = new Set();
+async function supertonic() {
+  const T = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js");
+  if (q.get("debug") === "1") T.env.backends.onnx.logLevel = "warning";
+  const dev = q.get("device") || (navigator.gpu ? "webgpu" : "wasm");
+  log("load.start", { model: "onnx-community/Supertonic-TTS-2-ONNX", device: dev });
+  const tl = performance.now();
+  const tts = await T.pipeline("text-to-speech", "onnx-community/Supertonic-TTS-2-ONNX", { device: dev, dtype: q.get("dtype") || undefined,
+    progress_callback: (p) => {
+      if (p.status === "done" || p.status === "ready") log("tjs." + p.status, { file: p.file || "", model: p.model || "" });
+      else if (p.status === "progress" && p.total > 5e6) { const k = p.file + Math.floor(p.loaded / 20e6); if (!seen.has(k)) { seen.add(k); log("tjs.progress", { file: p.file, mo: +(p.loaded / 1e6).toFixed(0), total: +(p.total / 1e6).toFixed(0) }); } }
+    } });
+  log("load.done", { s: +((performance.now() - tl) / 1000).toFixed(1), device: dev });
+  const spk = "https://huggingface.co/onnx-community/Supertonic-TTS-2-ONNX/resolve/main/voices/F1.bin";
+  await tts("<fr>Test.</fr>", { speaker_embeddings: spk });
+  const ts = performance.now();
+  const out = await tts(`<fr>${TEXT}</fr>`, { speaker_embeddings: spk, num_inference_steps: 5 });
+  await report(out.audio, out.sampling_rate, (performance.now() - ts) / 1000);
+}
+
+async function webspeech() {
+  // Les voix se chargent avec retard (Chrome Android) : on les attend jusqu'à 5 s.
+  let voices = speechSynthesis.getVoices();
+  for (let i = 0; i < 25 && !voices.length; i++) { await new Promise((r) => setTimeout(r, 200)); voices = speechSynthesis.getVoices(); }
+  const fr = voices.filter((v) => v.lang.toLowerCase().startsWith("fr"));
+  log("voices", { total: voices.length, fr: fr.map((v) => `${v.name} (${v.lang}${v.localService ? ", local" : ", réseau"})`) });
+  if (!fr.length) return log("FAIL", { error: "aucune voix française" });
+  const local = fr.filter((v) => v.localService), isFR = (v) => /^fr[-_]fr$/i.test(v.lang);
+  const u = new SpeechSynthesisUtterance(TEXT); u.voice = local.find(isFR) || local[0] || fr.find(isFR) || fr[0]; u.lang = u.voice.lang;
+  const ts = performance.now();
+  // « not-allowed » : Chrome refuse de parler sans geste de l'utilisateur sur la page (lancement par ADB).
+  await new Promise((res, rej) => {
+    const to = setTimeout(() => rej(new Error("pas de fin de lecture après 30 s")), 30000);
+    u.onend = () => { clearTimeout(to); res(); };
+    u.onerror = (e) => { clearTimeout(to); rej(new Error("speechSynthesis : " + e.error)); };
+    speechSynthesis.speak(u);
+  });
+  log("synth.done", { speakS: +((performance.now() - ts) / 1000).toFixed(2), voice: u.voice.name, note: "lecture directe par le système (pas d'échantillons récupérables)" });
+}
+
+log("page.loaded", { ua: navigator.userAgent, webgpu: !!navigator.gpu, coi: crossOriginIsolated });
+if (q.get("run") === "1") {
+  const engines = { kokoro: () => kokoro(false), "kokoro-cpu": () => kokoro(true), supertonic, webspeech };
+  Promise.resolve().then(() => { if (!engines[ENGINE]) throw new Error(`moteur inconnu : ${ENGINE} (${Object.keys(engines).join(", ")})`); return engines[ENGINE](); })
+    .then(() => log("DONE")).catch((e) => log("FAIL", { error: String(e?.stack || e).slice(0, 1200) }));
+}
+</script>
+</body>
+</html>

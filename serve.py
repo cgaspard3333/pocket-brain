@@ -9,13 +9,16 @@
 
 Usage : python3 serve.py [port]
 """
+import base64
 import http.server
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
+import threading
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -74,6 +77,9 @@ def gpu_info():
         return []
 
 
+LOG_LOCK = threading.Lock()  # ThreadingHTTPServer : pas d'écritures entrelacées dans repro.log
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
@@ -88,9 +94,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # /log : journal de débogage envoyé par repro.html, écrit sur disque (survit au plantage de l'onglet).
         if self.path.split("?")[0] == "/log":
             n = int(self.headers.get("Content-Length", 0))
-            data = self.rfile.read(min(n, 1 << 20)).decode("utf-8", "replace")
+            if n > 32 << 20:  # tronquer produirait une ligne JSON (ou un WAV) corrompue
+                self.send_response(413)
+                self.end_headers()
+                return
+            data = self.rfile.read(n).decode("utf-8", "replace")
             os.makedirs("logs", exist_ok=True)
-            with open(os.path.join("logs", "repro.log"), "a", encoding="utf-8") as f:
+            # Audio joint (tts_test.html) : écrit à part dans logs/tts_<id>.wav, le journal ne garde
+            # qu'une ligne courte (sinon lignes de plusieurs Mo, illisibles avec grep).
+            try:
+                ev = json.loads(data)
+                if isinstance(ev, dict) and isinstance(ev.get("wav"), str):
+                    name = "tts_" + re.sub(r"[^A-Za-z0-9_.-]", "_", str(ev.get("id", "sans-id"))) + ".wav"
+                    raw = base64.b64decode(ev.pop("wav"))
+                    with open(os.path.join("logs", name), "wb") as f:
+                        f.write(raw)
+                    ev.update(file="logs/" + name, bytes=len(raw))
+                    data = json.dumps(ev, ensure_ascii=False, separators=(",", ":"))
+            except ValueError:
+                pass
+            with LOG_LOCK, open(os.path.join("logs", "repro.log"), "a", encoding="utf-8") as f:
                 f.write(data.rstrip("\n") + "\n")
             self.send_response(204)
             self.end_headers()
