@@ -176,6 +176,7 @@ details.think summary { cursor: pointer; font-weight: 500; white-space: normal; 
 #empty .logo { width: 88px; height: 88px; border-radius: 22%; box-shadow: var(--shadow-sm); display: block; }
 #empty h2 { margin: 6px 0 0; font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
 #empty p { margin: 0; color: var(--on-surface-variant); font-size: 14px; max-width: 320px; }
+#install-empty { margin-top: 2px; padding: 10px 18px 10px 14px; border-radius: 14px; font-size: 14px; }
 #start { margin-top: 10px; padding: 12px 22px 12px 18px; border-radius: 14px; font-size: 15px; box-shadow: var(--shadow-sm); }
 
 /* Zone de saisie */
@@ -320,7 +321,7 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
 @media (pointer: coarse) { textarea, select, input { font-size: 16px !important; } }
 /* Notification courte */
 #snack { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; z-index: 20;
-  max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: var(--on-ink); border-radius: 14px; padding: 10px 8px 10px 16px; font-size: 14px;
+  width: max-content; max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: var(--on-ink); border-radius: 14px; padding: 10px 8px 10px 16px; font-size: 14px;
   display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow-lg); transition: opacity .2s, transform .25s cubic-bezier(.16,1,.3,1); }
 #snack.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #snack button { color: var(--on-ink); background: color-mix(in srgb, var(--on-ink) 14%, transparent); padding: 6px 12px; border-radius: 9px; flex: none; }
@@ -418,6 +419,7 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
         </select>
       </div>
       <label class="chk" title="Coupe les images et réduit le contexte pour consommer moins de mémoire. Activé automatiquement après un plantage.">Mode économe (moins de mémoire) <input id="o-lite" type="checkbox"></label>
+      <label class="chk" title="Si le modèle est déjà téléchargé et n'a pas planté au dernier lancement.">Charger le modèle à l'ouverture <input id="o-autostart" type="checkbox"></label>
       <button id="load" class="primary"><span class="ms">play_arrow</span>Charger le modèle</button>
       <div class="info" id="mem"></div>
     </div>
@@ -524,6 +526,8 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
 // Service worker : appli installable et utilisable hors ligne, « Partager vers Pocket Brain ». Sur un
 // hébergement statique sans en-têtes (GitHub Pages), il ajoute aussi COOP/COEP : la page se recharge alors
 // une fois pour en profiter (multithread CPU).
+// L'événement d'installation peut arriver avant le script principal : on le garde pour lui.
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); window.__installEvt = e; window.dispatchEvent(new Event("pb-installable")); });
 if (isSecureContext && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
     if (crossOriginIsolated) return;
@@ -1453,7 +1457,10 @@ const EN = {
   "Voix": "Voice", "Synthèse vocale": "Speech engine", "Voix du système (rien à télécharger)": "System voice (nothing to download)",
   "Supertonic 2 (260 Mo, rapide sur PC)": "Supertonic 2 (260 MB, fast on a PC)", "Pocket TTS · Kyutai (115 Mo, français)": "Pocket TTS · Kyutai (115 MB, French)",
   "Kyutai Pocket TTS, téléchargée une fois (~115 Mo), puis hors ligne. Voix française naturelle, sur le processeur. Les réponses en anglais sont lues par la voix du système ; la vitesse ne s'applique pas.": "Kyutai Pocket TTS, downloaded once (~115 MB), then offline. Natural French voice, on the CPU. English answers are read by the system voice; speed doesn't apply.", "Kokoro (295 Mo · PC)": "Kokoro (295 MB · PC)", "Vitesse": "Speed",
-  "Essayer la voix": "Try the voice", "Installer l'appli": "Install the app",
+  "Essayer la voix": "Try the voice", "Installer": "Install",
+  "Installer Pocket Brain sur l'écran d'accueil ? Il marchera aussi sans réseau.": "Install Pocket Brain on your home screen? It also works offline.", "Charger le modèle à l'ouverture": "Load the model on startup", "Désactiver": "Turn off",
+  "Si le modèle est déjà téléchargé et n'a pas planté au dernier lancement.": "If the model is already downloaded and didn't crash last time.",
+  "Le modèle se chargera désormais à l'ouverture.": "The model will now load on startup.", "Installer l'appli": "Install the app",
   "Appli installée : elle s'ouvre depuis l'écran d'accueil, même hors ligne.": "App installed: open it from the home screen, even offline.",
   "Sur iPhone et iPad : bouton Partager de Safari, puis « Sur l'écran d'accueil ».": "On iPhone and iPad: Safari's Share button, then \"Add to Home Screen\".",
   "Un seul fichier est joint à la fois : le premier a été gardé.": "Only one file can be attached at a time: the first one was kept.",
@@ -2075,11 +2082,12 @@ function checkPreviousCrash() {
   let prev = null;
   try { prev = JSON.parse(localStorage.getItem(CRASH_KEY)); } catch {}
   clearCrashFlag();
-  if (!prev || Date.now() - prev.t > 30 * 60 * 1000) return;
+  if (!prev || Date.now() - prev.t > 30 * 60 * 1000) return false;
   const was = els.model.value, l = lighter(prev.model);
   setLite(true);
   if (l) { els.model.value = l; saveOpts(); updateChoices(); }
   snack(`${MODELS[prev.model]?.name || prev.model} a manqué de mémoire. Mode économe activé${l ? `, ${MODELS[l].name} sélectionné` : ""}.${caps.mobile ? " Fermez les autres applications ouvertes avant de relancer." : ""}`, "Annuler", () => { setLite(false); els.model.value = was; saveOpts(); updateChoices(); });
+  return true;
 }
 els.load.onclick = async () => {
   if (busy) return;
@@ -2137,6 +2145,8 @@ function onWorker({ data: m }) {
     case "ready":
       setTimeout(updateStore, 500);
       clearCrashFlag();
+      try { if (!localStorage.getItem("pb-autostart-proposed") && !new URLSearchParams(location.search).has("fake")) { localStorage.setItem("pb-autostart-proposed", "1"); $("o-autostart").checked = true; saveOpts();
+        setTimeout(() => snack(t("Le modèle se chargera désormais à l'ouverture."), t("Désactiver"), () => { $("o-autostart").checked = false; saveOpts(); }), 1500); } } catch {}
       ready = true; audioOk = !!m.audio; if (!audioOk) clearAudio();
       ctxMax = m.ctx || 0; ctxUsed = 0; ctxExact = false; setTimeout(() => { updateCtx(); updateOptHint(); }, 0);
       setTimeout(async () => { await refreshSys(); updateMem(); }, 1500); busy = false; textOnly = !!m.textOnly; if (textOnly) clearImage(); els.bar.style.display = "none";
@@ -2430,7 +2440,7 @@ function renderBot(raw, meta, done) {
 
 // ---------- Options (mémorisées sur l'appareil) ----------
 const OPT_KEY = "gemma4-options-v1";
-const optEls = { tts: $("o-tts"), ttsengine: $("o-tts-engine"), ttsspeed: $("o-tts-speed"), ctx: $("o-ctx"), topk: $("o-topk"), topp: $("o-topp"), comp: $("o-comp"), thr: $("o-thr"), sys: $("o-sys"),
+const optEls = { autostart: $("o-autostart"), tts: $("o-tts"), ttsengine: $("o-tts-engine"), ttsspeed: $("o-tts-speed"), ctx: $("o-ctx"), topk: $("o-topk"), topp: $("o-topp"), comp: $("o-comp"), thr: $("o-thr"), sys: $("o-sys"),
   maxtok: els.maxtok, temp: els.temp, think: els.think, model: els.model, lite: $("o-lite"), audio: $("o-audio"), vision: $("o-vision"), fallback: $("o-fallback"), wgsl: $("o-wgsl"), unsafe: $("o-unsafe") };
 function saveOpts() {
   const o = {}; for (const [k, e] of Object.entries(optEls)) o[k] = e.type === "checkbox" ? e.checked : e.value;
@@ -2574,9 +2584,12 @@ async function thumbnail(file) {
 function showEmpty() {
   const e = document.createElement("div"); e.id = "empty";
   e.innerHTML = `<img class="logo" src="icons/icon.svg" alt=""><h2>Bonjour</h2><p>${ready ? "Posez une question ou envoyez une photo." : "Votre LLM préféré, en local. Rien ne quitte cet appareil."}</p>` +
-    (ready ? "" : `<button id="start" class="primary"><span class="ms">play_arrow</span>Démarrer</button>`);
+    (ready ? "" : `<button id="start" class="primary"><span class="ms">play_arrow</span>Démarrer</button>`) +
+    `<button id="install-empty" class="tonal" style="display:none"><span class="ms">install_mobile</span>Installer l'appli</button>`;
   els.chat.appendChild(e);
   $("start")?.addEventListener("click", () => els.load.click());
+  $("install-empty").onclick = () => installApp();
+  try { updateInstallBtn(); } catch {} // pas encore prêt au tout premier affichage
 }
 function renderChat() {
   els.chat.replaceChildren(); botEl = null;
@@ -2726,6 +2739,7 @@ function clearAudio() { if (pendingAudio?.url) URL.revokeObjectURL(pendingAudio.
 $("audiodel").onclick = clearAudio;
 async function toggleRecord() {
   if (recorder) { recorder.stop(); return; }
+  stopSpeak(); // la voix ne doit pas s'entendre dans l'enregistrement
   if (!audioOk || busy) return;
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
@@ -3040,7 +3054,7 @@ function setSay(btn, state) {
   btn.title = t(state === "idle" ? "Lire à voix haute" : "Arrêter la lecture"); btn.setAttribute("aria-label", btn.title);
 }
 function stopSpeak() {
-  TTS.session++; TTS.q = null; streamQ = null;
+  TTS.session++; TTS.q = null; streamQ = null; setTimeout(updateWakeLock, 0);
   for (const s of TTS.sources) { try { s.stop(); } catch {} }
   TTS.sources = []; TTS.nextT = 0;
   try { speechSynthesis.cancel(); } catch {}
@@ -3051,7 +3065,7 @@ function stopSpeak() {
 function speechQueue(btn, lang) {
   stopSpeak();
   const q = { sess: TTS.session, engine: ttsEngine(), lang, btn: btn || null, items: [], done: false, wake: null };
-  TTS.q = q; TTS.btn = q.btn; setSay(q.btn, "loading");
+  TTS.q = q; TTS.btn = q.btn; setSay(q.btn, "loading"); updateWakeLock();
   q.push = (text, first) => {
     const parts = ttsChunks(text, q.engine === "pocket" ? 150 : 220, first); // Pocket : ≤ 50 tokens par morceau
     if (parts.length) { q.items.push(...parts); q.wake?.(); }
@@ -3071,6 +3085,7 @@ function speechQueue(btn, lang) {
       if (q.sess === TTS.session) snack(t("Lecture impossible : ") + e.message);
     } finally {
       if (q.sess === TTS.session) { setSay(q.btn, "idle"); TTS.btn = null; TTS.q = null; }
+      updateWakeLock();
     }
   })();
   return q;
@@ -3326,6 +3341,8 @@ function setTray(text, ic) { $("traytext").textContent = t(text); $("trayfoot").
 // Le bouton Envoyer n'apparaît que s'il y a quelque chose à envoyer (ou pendant la génération, pour arrêter).
 function updateSend() { els.send.classList.toggle("show", (busy && ready) || !!(els.input.value.trim() || pendingImage || pendingAudio || pendingDoc)); }
 els.input.addEventListener("input", updateSend);
+// Taper un nouveau message coupe la lecture en cours.
+els.input.addEventListener("input", () => { if (TTS.q && els.input.value.trim()) stopSpeak(); });
 // Interrupteurs « réflexion » et « lecture à voix haute » : reflètent les cases des réglages.
 for (const [btn, box] of [["thinkbtn", "think"], ["ttsbtn", "o-tts"]]) {
   const b = $(btn), c = $(box), sync = () => b.setAttribute("aria-pressed", String(c.checked));
@@ -3364,7 +3381,30 @@ for (const [ic, cls, q, act] of [["psychology", "c1", "Explique-moi un concept s
   $("suggest").appendChild(b);
 }
 
+// Écran gardé allumé pendant que le modèle écrit ou qu'une réponse est lue : sinon le téléphone se met en
+// veille et le navigateur suspend la page. Le verrou est rendu dès que les deux sont finis.
+let wakeLock = null;
+async function updateWakeLock() {
+  const want = ((busy && ready) || !!TTS.q) && document.visibilityState === "visible";
+  try {
+    if (want && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => (wakeLock = null)); }
+    else if (!want && wakeLock) { const l = wakeLock; wakeLock = null; await l.release(); }
+  } catch {}
+}
+// Téléphone : appli en arrière-plan plus d'une minute → la voix (250 à 350 Mo) est libérée pour Android ;
+// elle est rechargée en arrière-plan au retour si la lecture automatique est active.
+let hiddenTimer = null;
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(hiddenTimer);
+  if (document.visibilityState === "hidden") {
+    if (caps.mobile) hiddenTimer = setTimeout(() => { if (!TTS.q && TTS.worker) { jlog("voix", "appli en arrière-plan : voix libérée"); ttsRelease(); } }, 60000);
+  } else {
+    updateWakeLock();
+    if (ready && !busy && $("o-tts").checked && TTS_NEURAL.has(ttsEngine()) && !TTS.loaded && !TTS.loading) setTimeout(() => ttsEnsure().catch(() => {}), 1000);
+  }
+});
 function refresh() {
+  updateWakeLock();
   const genRunning = busy && ready;
   els.input.disabled = !ready;
   const narrow = matchMedia("(max-width: 700px)").matches;
@@ -3395,19 +3435,32 @@ addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
 
 // ---------- Appli installable (PWA) ----------
-let installEvt = null;
+let installEvt = window.__installEvt || null;
 const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const appleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-function updateInstallBtn() { $("install-btn").style.display = !standalone() && (installEvt || appleMobile()) ? "" : "none"; }
-addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; updateInstallBtn(); });
+// Bouton visible (écran d'accueil et réglages) tant que l'appli n'est pas installée ; à la première occasion,
+// une proposition discrète, pas plus d'une fois par semaine.
+function updateInstallBtn() {
+  const show = !standalone() && (installEvt || appleMobile()) ? "" : "none";
+  for (const id of ["install-btn", "install-empty"]) if ($(id)) $(id).style.display = show;
+}
+function offerInstall() {
+  let last = 0; try { last = +localStorage.getItem("pb-install-offered") || 0; localStorage.setItem("pb-install-offered", Date.now()); } catch {}
+  if (standalone() || Date.now() - last < 7 * 864e5 || new URLSearchParams(location.search).has("fake")) return;
+  if ($("install-empty")?.offsetParent) { try { localStorage.removeItem("pb-install-offered"); } catch {} return; } // l'écran d'accueil a déjà son bouton
+  setTimeout(() => snack(t("Installer Pocket Brain sur l'écran d'accueil ? Il marchera aussi sans réseau."), t("Installer"), () => installApp()), 2500);
+}
+addEventListener("pb-installable", () => { installEvt = window.__installEvt; updateInstallBtn(); offerInstall(); });
+if (installEvt) offerInstall();
 addEventListener("appinstalled", () => { installEvt = null; updateInstallBtn(); snack(t("Appli installée : elle s'ouvre depuis l'écran d'accueil, même hors ligne.")); });
-$("install-btn").onclick = async () => {
+$("install-btn").onclick = () => installApp();
+async function installApp() {
   if (!installEvt) return snack(t("Sur iPhone et iPad : bouton Partager de Safari, puis « Sur l'écran d'accueil »."));
   installEvt.prompt();
   const r = await installEvt.userChoice.catch(() => null);
-  if (r?.outcome === "accepted") installEvt = null;
+  if (r?.outcome === "accepted") installEvt = window.__installEvt = null;
   updateInstallBtn();
-};
+}
 updateInstallBtn();
 // Appli installée : stockage persistant (le navigateur n'efface plus les modèles quand l'appareil manque de place).
 if (standalone()) navigator.storage?.persist?.().catch(() => {});
@@ -3444,7 +3497,14 @@ detect().then(async () => {
   if (!saved) $("o-audio").checked = !caps.mobile;
   if (caps.mobile) $("o-audio-hint").textContent = "Sur mobile, désactive les images (mémoire)";
   caps.lite = $("o-lite").checked;
-  checkPreviousCrash(); await refreshSys(); updateChoices(); refresh(); });
+  const crashed = checkPreviousCrash(); await refreshSys(); updateChoices(); refresh();
+  // Démarrage automatique : modèle déjà en cache (pas de gros téléchargement imprévu), pas de plantage au
+  // lancement précédent (sinon on laisse l'utilisateur choisir), pas de page de test.
+  if ($("o-autostart").checked && !crashed && !ready && !busy && !new URLSearchParams(location.search).has("fake")) {
+    await updateStore(); const cfg = resolveConfig();
+    if (cfg && isCached(cfg)) { jlog("info", "démarrage automatique"); els.load.click(); }
+  }
+});
 </script>
 </body>
 </html>

@@ -5,10 +5,10 @@ import { test, expect } from "@playwright/test";
 // Synthèse vocale simulée : on enregistre ce qui serait lu (la vraie voix n'est pas disponible en headless).
 async function stubSpeech(page) {
   await page.addInitScript(() => {
-    window.__spoken = [];
+    window.__spoken = []; window.__cancels = 0;
     const fake = {
-      speak: (u) => { window.__spoken.push(u.text); setTimeout(() => u.onend?.(), 50); },
-      cancel: () => {}, getVoices: () => [], addEventListener: () => {},
+      speak: (u) => { window.__spoken.push(u.text); setTimeout(() => u.onend?.(), window.__speakMs || 50); },
+      cancel: () => { window.__cancels++; }, getVoices: () => [], addEventListener: () => {},
     };
     Object.defineProperty(window, "speechSynthesis", { value: fake, configurable: true });
   });
@@ -237,4 +237,16 @@ test("partager vers Pocket Brain : texte et fichier dans la zone de saisie", asy
   await expect(page.locator("#input")).toHaveValue("Résume ce texte.");
   await expect(page.locator("#docchip")).toContainText("notes.txt");
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("taper un nouveau message coupe la lecture en cours", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => { window.__speakMs = 5000; const c = document.getElementById("o-tts"); c.checked = true; c.dispatchEvent(new Event("change")); });
+  await load(page);
+  await ask(page, "Une question assez longue pour être lue un moment.");
+  await expect.poll(() => page.evaluate(() => window.__spoken.length)).toBeGreaterThan(0);
+  const before = await page.evaluate(() => window.__cancels);
+  await page.locator("#input").pressSequentially("Et");
+  await expect.poll(() => page.evaluate(() => window.__cancels)).toBeGreaterThan(before);
+  await expect(page.locator('.msg.bot [data-act="speak"]').last()).toHaveAttribute("title", "Lire à voix haute");
 });
