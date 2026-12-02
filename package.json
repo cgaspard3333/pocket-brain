@@ -1,0 +1,11 @@
+{
+  "name": "pocket-brain",
+  "private": true,
+  "description": "Tests automatisés de l'interface (Playwright, moteur factice : aucun modèle téléchargé)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

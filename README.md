@@ -7,7 +7,10 @@ seuls les poids du modèle sont téléchargés une fois depuis Hugging Face puis
 - Moteurs : [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) (WebGPU, le plus rapide) et
   [transformers.js](https://github.com/huggingface/transformers.js) (WebGPU, CPU/WASM, NPU/WebNN).
 - « Auto » choisit la combinaison la plus rapide (vitesses mesurées sur l'appareil, sinon estimées).
-- Conversations multiples, images, compression du contexte, Material Design 3.
+- Conversations multiples (IndexedDB : recherche, renommage), images, messages vocaux, documents (PDF, texte, code),
+  compression du contexte, Material Design 3.
+- Réponses en Markdown : tableaux, code coloré avec bouton « Copier », formules (KaTeX) ; copier, lire à voix haute, régénérer.
+- Assistants prédéfinis (traducteur, correcteur, aide au code…), interface en français ou en anglais.
 - Windows, macOS, Linux, Android, iOS. Sous Linux, Chrome peut demander `chrome://flags/#enable-vulkan` pour WebGPU.
 
 ## Lancer en local
@@ -18,6 +21,16 @@ python3 serve.py        # puis http://localhost:8000
 
 `serve.py` ajoute les en-têtes d'isolation cross-origin et donne la RAM / VRAM libres à la page.
 Sur un hébergement statique (GitHub Pages), `sw.js` ajoute ces en-têtes côté navigateur.
+
+## Tests automatisés
+
+```
+npm install
+npm test
+```
+
+Playwright ouvre la page avec `?fake=1` : un moteur factice répond instantanément, sans GPU ni téléchargement de modèle.
+Les tests utilisent Google Chrome installé sur la machine (`PW_CHANNEL=chromium npm test` pour le Chromium de Playwright).
 
 ## Outils de test
 

@@ -112,7 +112,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def log_message(self, fmt, *args):
-        if "/sysinfo" not in (args[0] if args else ""):
+        if "/sysinfo" not in (str(args[0]) if args else ""):
             super().log_message(fmt, *args)
 
 

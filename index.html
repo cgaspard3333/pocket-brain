@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#141413">
+<meta name="theme-color" content="#f7f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
 <title>Pocket Brain</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">
@@ -12,26 +13,33 @@
 :root {
   --primary: #415f91; --on-primary: #ffffff; --primary-container: #d6e3ff; --on-primary-container: #001b3e;
   --secondary-container: #dae2f9; --on-secondary-container: #131c2b; --tertiary-container: #fbd7fc; --on-tertiary-container: #29132d;
-  --surface: #f9f9ff; --surface-low: #f3f3fa; --surface-container: #ededf4; --surface-high: #e7e8ee; --surface-highest: #e2e2e9;
-  --on-surface: #191c20; --on-surface-variant: #44474e; --outline: #74777f; --outline-variant: #c4c6d0;
+  --surface: #f7f7f9; --surface-low: #f2f2f5; --surface-container: #ededf1; --surface-high: #e8e8ed; --surface-highest: #e2e2e8;
+  --on-surface: #1a1d24; --on-surface-variant: #555a66; --outline: #8a8e99; --outline-variant: #d9dbe1;
   --error: #ba1a1a; --error-container: #ffdad6; --ok: #2e7d32; --warn: #a86300; --scrim: rgba(0,0,0,.32);
   --mono: "Roboto Mono", ui-monospace, Menlo, Consolas, monospace;
+  --card: #ffffff; --card-line: #e3e4ea; --ink: #1d2230; --on-ink: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(15,20,30,.04), 0 4px 14px -8px rgba(15,20,30,.12); --shadow-lg: 0 2px 4px rgba(15,20,30,.06), 0 18px 44px -14px rgba(15,20,30,.28);
+  --hl-kw: #a626a4; --hl-str: #3f8a3d; --hl-num: #986801; --hl-com: #80858f; --hl-fn: #3a6fd8; --hl-var: #c4433a; --hl-type: #a86b00;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --primary: #aac7ff; --on-primary: #0a305f; --primary-container: #284777; --on-primary-container: #d6e3ff;
     --secondary-container: #3e4759; --on-secondary-container: #dae2f9; --tertiary-container: #573e5c; --on-tertiary-container: #fbd7fc;
-    --surface: #111318; --surface-low: #191c20; --surface-container: #1d2024; --surface-high: #282a2f; --surface-highest: #33353a;
+    --surface: #121316; --surface-low: #18191d; --surface-container: #1d2024; --surface-high: #282a2f; --surface-highest: #33353a;
     --on-surface: #e2e2e9; --on-surface-variant: #c4c6d0; --outline: #8e9099; --outline-variant: #44474e;
     --error: #ffb4ab; --error-container: #93000a; --ok: #81c995; --warn: #f0b75e; --scrim: rgba(0,0,0,.5);
+    --card: #1d2025; --card-line: #33363d; --ink: #e2e2e9; --on-ink: #15171b; --shadow-sm: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px -8px rgba(0,0,0,.55); --shadow-lg: 0 2px 4px rgba(0,0,0,.35), 0 18px 44px -14px rgba(0,0,0,.7);
+  --hl-kw: #d2a8ff; --hl-str: #a5d6a7; --hl-num: #f8b886; --hl-com: #8b929c; --hl-fn: #9cc2ff; --hl-var: #ff9e94; --hl-type: #ffd58a;
   }
 }
 :root[data-theme="dark"] {
   --primary: #aac7ff; --on-primary: #0a305f; --primary-container: #284777; --on-primary-container: #d6e3ff;
   --secondary-container: #3e4759; --on-secondary-container: #dae2f9; --tertiary-container: #573e5c; --on-tertiary-container: #fbd7fc;
-  --surface: #111318; --surface-low: #191c20; --surface-container: #1d2024; --surface-high: #282a2f; --surface-highest: #33353a;
+  --surface: #121316; --surface-low: #18191d; --surface-container: #1d2024; --surface-high: #282a2f; --surface-highest: #33353a;
   --on-surface: #e2e2e9; --on-surface-variant: #c4c6d0; --outline: #8e9099; --outline-variant: #44474e;
   --error: #ffb4ab; --error-container: #93000a; --ok: #81c995; --warn: #f0b75e; --scrim: rgba(0,0,0,.5);
+  --card: #1d2025; --card-line: #33363d; --ink: #e2e2e9; --on-ink: #15171b; --shadow-sm: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px -8px rgba(0,0,0,.55); --shadow-lg: 0 2px 4px rgba(0,0,0,.35), 0 18px 44px -14px rgba(0,0,0,.7);
+  --hl-kw: #d2a8ff; --hl-str: #a5d6a7; --hl-num: #f8b886; --hl-com: #8b929c; --hl-fn: #9cc2ff; --hl-var: #ff9e94; --hl-type: #ffd58a;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }
@@ -41,92 +49,133 @@ body { background: var(--surface); color: var(--on-surface); font: 16px/1.5 Robo
 .ms.sm { font-size: 18px; font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20; }
 
 /* Boutons M3 */
-button { font: inherit; font-size: 14px; font-weight: 500; letter-spacing: .01em; border: none; border-radius: 20px; padding: 10px 20px; cursor: pointer; color: var(--primary); background: transparent; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color .15s, box-shadow .15s; }
-button:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
-button:active { background: color-mix(in srgb, var(--primary) 14%, transparent); }
-button.primary { background: var(--primary); color: var(--on-primary); }
-button.primary:hover { background: color-mix(in srgb, var(--primary) 92%, var(--on-primary)); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-button.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
-button.outlined { border: 1px solid var(--outline); }
-button.icon { width: 48px; height: 48px; padding: 0; border-radius: 50%; color: var(--on-surface-variant); flex: none; }
-button.icon:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+button { font: inherit; font-size: 14px; font-weight: 500; letter-spacing: 0; border: none; border-radius: 12px; padding: 10px 20px; cursor: pointer; color: var(--primary); background: transparent; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color .15s, box-shadow .15s; }
+button:hover { background: color-mix(in srgb, var(--on-surface) 6%, transparent); }
+button:active { background: color-mix(in srgb, var(--on-surface) 11%, transparent); }
+button.primary { background: var(--ink); color: var(--on-ink); }
+button.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--card)); }
+button.tonal, button.outlined { background: var(--card); color: var(--on-surface); border: 1px solid var(--card-line); box-shadow: 0 1px 2px rgba(15,20,30,.04); }
+button.tonal:hover, button.outlined:hover { background: var(--card); border-color: color-mix(in srgb, var(--on-surface) 22%, var(--card-line)); }
+button.icon { width: 44px; height: 44px; padding: 0; border-radius: 12px; color: var(--on-surface-variant); flex: none; }
+button.icon:hover { background: color-mix(in srgb, var(--on-surface) 7%, transparent); color: var(--on-surface); }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent); outline-offset: 2px; }
+#input:focus-visible, .msg.user.editing textarea:focus-visible { outline: none; }
 button:disabled { opacity: .38; cursor: not-allowed; box-shadow: none; }
 
 /* Champs M3 (style « outlined ») */
-select, input[type=number], textarea { font: inherit; font-size: 16px; color: var(--on-surface); background: transparent; border: 1px solid var(--outline); border-radius: 4px; padding: 10px 12px; width: 100%; outline: none; }
-select:focus, input[type=number]:focus, textarea:focus { border: 2px solid var(--primary); padding: 9px 11px; }
+select, input[type=number], textarea { font: inherit; font-size: 15px; color: var(--on-surface); background: var(--card); border: 1px solid var(--card-line); border-radius: 12px; padding: 10px 12px; width: 100%; outline: none; transition: border-color .15s, box-shadow .15s; }
+select:hover, input[type=number]:hover, textarea:hover { border-color: color-mix(in srgb, var(--on-surface) 20%, var(--card-line)); }
+select:focus, input[type=number]:focus, textarea:focus { border-color: color-mix(in srgb, var(--primary) 55%, var(--card-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
 select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--on-surface-variant) 50%), linear-gradient(135deg, var(--on-surface-variant) 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
-select option { background: var(--surface-container); color: var(--on-surface); }
-label.chk { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; padding: 4px 0; cursor: pointer; }
+select option { background: var(--card); color: var(--on-surface); }
+label.chk { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; padding: 2px 0; cursor: pointer; }
 /* Interrupteur M3 */
-label.chk input { appearance: none; width: 52px; height: 32px; border-radius: 16px; background: var(--surface-highest); border: 2px solid var(--outline); position: relative; flex: none; cursor: pointer; transition: background .2s, border-color .2s; margin: 0; }
-label.chk input::after { content: ""; position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--outline); transition: all .2s; }
-label.chk input:checked { background: var(--primary); border-color: var(--primary); }
-label.chk input:checked::after { left: 22px; top: 2px; width: 24px; height: 24px; background: var(--on-primary); }
+label.chk input { appearance: none; width: 44px; height: 26px; border-radius: 13px; background: var(--surface-highest); border: 1px solid var(--card-line); position: relative; flex: none; cursor: pointer; transition: background .2s, border-color .2s; margin: 0; }
+label.chk input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 3px rgba(15,20,30,.25); transition: transform .22s cubic-bezier(.2,.9,.3,1); }
+label.chk input:checked { background: var(--ink); border-color: var(--ink); }
+label.chk input:checked::after { transform: translateX(18px); background: var(--on-ink); }
 
 /* Barre d'application */
-#topbar { display: flex; align-items: center; gap: 4px; padding: 4px 4px; padding-top: max(4px, env(safe-area-inset-top)); background: var(--surface); }
+#topbar { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--card-line) 70%, transparent); padding-top: max(4px, env(safe-area-inset-top)); background: var(--surface); }
 #titlebox { flex: 1; min-width: 0; padding: 0 4px; cursor: pointer; }
-#convtitle { font-size: 18px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#convtitle { font-size: 16px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #status { font-size: 12px; color: var(--on-surface-variant); display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 1px; }
 #status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--outline); flex: none; }
 #status.ready .dot { background: var(--ok); } #status.error .dot { background: var(--error); } #status.error { color: var(--error); }
 #stext { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#bar { height: 4px; background: var(--secondary-container); overflow: hidden; display: none; }
+#bar { height: 3px; background: var(--surface-high); overflow: hidden; display: none; }
 #bar > div { height: 100%; width: 0; background: var(--primary); transition: width .2s; border-radius: 2px; }
 #bar.busy > div { width: 35% !important; transition: none; animation: indet 1.3s cubic-bezier(.4,0,.2,1) infinite; }
 @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @media (prefers-reduced-motion: reduce) { #bar.busy > div { animation-duration: 3s; } }
 #chips { display: none; gap: 6px; min-width: 0; overflow: hidden; }
 #status.ready #chips { display: flex; } #status.ready #stext { display: none; }
-.chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px 0 6px; border-radius: 8px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.chip .ms { font-size: 16px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 5px; border-radius: 7px; background: var(--card); border: 1px solid var(--card-line); color: var(--on-surface-variant); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.chip .ms { font-size: 15px; }
 .chip.warnchip { background: var(--error-container); color: var(--on-surface); }
 
 /* Conversation */
 main { flex: 1; overflow-y: auto; padding: 8px 16px 16px; }
-.wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; padding-top: 12px; }
 .msg { word-wrap: break-word; max-width: 86%; }
-.msg.user { background: var(--primary-container); color: var(--on-primary-container); align-self: flex-end; padding: 10px 16px; border-radius: 20px 20px 4px 20px; white-space: pre-wrap; }
-.msg.user img { max-width: 100%; width: 240px; max-height: 240px; object-fit: cover; border-radius: 14px; display: block; margin: 2px -8px 8px; }
+.msg.user { background: var(--card); color: var(--on-surface); border: 1px solid var(--card-line); box-shadow: var(--shadow-sm); align-self: flex-end; padding: 10px 16px; border-radius: 20px 20px 6px 20px; white-space: pre-wrap; }
+/* Modifier un message envoyé */
+.msg.user { position: relative; }
+.msg.user .editbtn { user-select: none; position: absolute; left: -44px; bottom: 0; width: 36px; height: 36px; opacity: 0; transition: opacity .15s; }
+.msg.user:hover .editbtn, .msg.user .editbtn:focus-visible { opacity: 1; }
+@media (pointer: coarse) { .msg.user .editbtn { opacity: .75; } }
+.msg.user.editing { width: 86%; white-space: normal; }
+.msg.user.editing textarea { width: 100%; border: none; background: transparent; color: inherit; resize: none; padding: 0; min-height: 24px; max-height: 40vh; font: inherit; outline: none; }
+.msg.user .editbar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+.msg.user .editbar .hint { flex: 1; font-size: 12px; opacity: .8; }
+.msg.user .editbar button:not(.primary) { color: var(--on-surface-variant); }
+.msg.user img { max-width: 100%; width: 240px; max-height: 240px; object-fit: cover; border-radius: 12px; border: 1px solid var(--card-line); display: block; margin: 2px -8px 8px; }
 .msg.bot { align-self: flex-start; max-width: 100%; display: grid; grid-template-columns: 32px 1fr; gap: 0 10px; }
-.msg.bot::before { content: "auto_awesome"; font-family: "Material Symbols Rounded"; font-size: 18px; width: 32px; height: 32px; border-radius: 50%; background: var(--tertiary-container); color: var(--on-tertiary-container); display: grid; place-items: center; grid-row: 1 / span 3; font-variation-settings: "FILL" 1; }
+.msg.bot::before { content: "auto_awesome"; font-family: "Material Symbols Rounded"; font-size: 18px; width: 32px; height: 32px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow-sm); color: #7c4dff; display: grid; place-items: center; grid-row: 1 / span 4; align-self: start; font-variation-settings: "FILL" 1; }
 .msg.bot > * { grid-column: 2; min-width: 0; }
+.msg.bot .body { padding-top: 4px; }
 .msg .meta { font-size: 12px; color: var(--on-surface-variant); margin-top: 4px; display: flex; gap: 10px; align-items: center; }
 .msg .meta .ms { font-size: 16px; vertical-align: -3px; }
-.msg.sys { align-self: center; font-size: 12px; color: var(--on-surface-variant); background: var(--surface-container); padding: 6px 14px; border-radius: 16px; display: flex; gap: 6px; align-items: center; }
-details.think { background: var(--surface-container); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; color: var(--on-surface-variant); white-space: pre-wrap; }
-details.think summary { cursor: pointer; font-weight: 500; white-space: normal; }
-.warn { background: var(--error-container); color: var(--on-surface); padding: 12px 16px; font-size: 14px; border-radius: 12px; }
+.msg.sys { align-self: center; font-size: 12px; color: var(--on-surface-variant); background: var(--card); border: 1px solid var(--card-line); padding: 6px 14px; border-radius: 10px; display: flex; gap: 6px; align-items: center; }
+details.think { background: var(--card); border: 1px solid var(--card-line); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; color: var(--on-surface-variant); white-space: pre-wrap; }
+details.think summary { cursor: pointer; font-weight: 500; white-space: normal; color: var(--on-surface); }
+.warn { background: color-mix(in srgb, var(--error-container) 55%, var(--card)); border: 1px solid color-mix(in srgb, var(--error) 30%, var(--card-line)); color: var(--on-surface); padding: 12px 16px; font-size: 14px; border-radius: 12px; }
 /* Markdown */
 .body { font-size: 16px; }
 .body p { margin: 0 0 10px; } .body p:last-child { margin-bottom: 0; }
-.body h1, .body h2, .body h3, .body h4 { margin: 14px 0 6px; line-height: 1.3; font-weight: 500; }
+.body h1, .body h2, .body h3, .body h4 { margin: 18px 0 6px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; }
 .body h1 { font-size: 22px; } .body h2 { font-size: 19px; } .body h3, .body h4 { font-size: 17px; }
 .body ul, .body ol { margin: 4px 0 10px; padding-left: 22px; } .body li { margin: 3px 0; }
 .body code { font-family: var(--mono); font-size: 13.5px; background: var(--surface-high); padding: 1px 5px; border-radius: 6px; }
+.body a { color: var(--primary); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .body pre { background: var(--surface-container); border-radius: 12px; padding: 12px 14px; overflow-x: auto; margin: 8px 0; }
 .body pre code { background: none; padding: 0; font-size: 13px; }
-.body hr { border: none; border-top: 1px solid var(--outline-variant); margin: 12px 0; }
+.body hr { border: none; border-top: 1px solid var(--card-line); margin: 14px 0; }
 .body blockquote { margin: 6px 0; padding-left: 12px; border-left: 3px solid var(--outline-variant); color: var(--on-surface-variant); }
-.body table { border-collapse: collapse; font-size: 14px; margin: 8px 0; } .body td, .body th { border: 1px solid var(--outline-variant); padding: 4px 8px; }
+.body table { border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; } .body td, .body th { border-bottom: 1px solid var(--card-line); padding: 7px 12px; vertical-align: top; }
+.body th { background: var(--surface-low); font-weight: 600; text-align: left; } .body tr:last-child td { border-bottom: none; }
+.body .tablewrap { overflow-x: auto; margin: 10px 0; background: var(--card); border: 1px solid var(--card-line); border-radius: 12px; width: fit-content; max-width: 100%; }
+/* Blocs de code : langage + bouton « Copier » */
+.body .codeblock { margin: 10px 0; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); overflow: hidden; }
+.body .codeblock .codehead { border-bottom: 1px solid var(--card-line); background: var(--surface-low); padding-bottom: 2px; }
+.body .codehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 0 14px; font: 12px var(--mono); color: var(--on-surface-variant); }
+.body .codehead button { padding: 4px 10px; font-size: 12px; color: var(--on-surface-variant); gap: 4px; }
+.body .codeblock pre { margin: 0; border-radius: 0; padding: 12px 14px; background: none; }
+/* Coloration syntaxique (highlight.js), couleurs suivant le thème */
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--hl-kw); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-selector-attr, .hljs-template-tag { color: var(--hl-str); }
+.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-link { color: var(--hl-num); }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-com); font-style: italic; }
+.hljs-title, .hljs-section, .hljs-title.function_ { color: var(--hl-fn); }
+.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-attribute, .hljs-name, .hljs-tag, .hljs-deletion, .hljs-selector-id, .hljs-selector-class { color: var(--hl-var); }
+.hljs-type, .hljs-built_in, .hljs-title.class_, .hljs-params { color: var(--hl-type); }
+.hljs-emphasis { font-style: italic; } .hljs-strong { font-weight: 600; }
+/* Formules (KaTeX) */
+.body .math-d { display: block; overflow-x: auto; overflow-y: hidden; text-align: center; margin: 8px 0; }
+.body .math:not([data-ok]) { font-family: var(--mono); font-size: 13.5px; }
+/* Actions sous une réponse */
+.msg .actions { display: flex; gap: 2px; margin: 2px 0 0 -8px; }
+.msg .actions button { width: 32px; height: 32px; padding: 0; border-radius: 9px; color: var(--on-surface-variant); }
+.msg .actions button.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+/* Document joint */
+.msg.user .docpill { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.msg.user .docpill { margin: 2px 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--surface-low); border: 1px solid var(--card-line); font-size: 13px; font-weight: 500; white-space: normal; }
 .cursor::after { content: "▍"; animation: blink 1s steps(2) infinite; color: var(--primary); }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* État vide */
 #empty { margin: 12vh auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 16px; }
-#empty .logo { width: 72px; height: 72px; border-radius: 24px; background: var(--tertiary-container); color: var(--on-tertiary-container); display: grid; place-items: center; }
-#empty .logo .ms { font-size: 40px; font-variation-settings: "FILL" 1; }
-#empty h2 { margin: 4px 0 0; font-size: 24px; font-weight: 400; }
+#empty .logo { width: 64px; height: 64px; border-radius: 20px; background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow-sm); color: #7c4dff; display: grid; place-items: center; }
+#empty .logo .ms { font-size: 34px; font-variation-settings: "FILL" 1; }
+#empty h2 { margin: 6px 0 0; font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
 #empty p { margin: 0; color: var(--on-surface-variant); font-size: 14px; max-width: 320px; }
-#start { margin-top: 8px; padding: 14px 28px; border-radius: 16px; font-size: 16px; }
-.suggest { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
-.suggest button { border: 1px solid var(--outline-variant); color: var(--on-surface); border-radius: 8px; padding: 6px 12px; font-size: 13px; }
+#start { margin-top: 10px; padding: 12px 22px 12px 18px; border-radius: 14px; font-size: 15px; box-shadow: var(--shadow-sm); }
 
 /* Zone de saisie */
-footer { background: var(--surface); padding: 4px 12px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+footer { background: var(--surface); padding: 4px 14px 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .inner { max-width: 760px; margin: 0 auto; }
-#ctxmeter { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--on-surface-variant); padding: 0 10px 6px; }
+#ctxmeter { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--on-surface-variant); padding: 0 14px 8px; }
+#micbtn.rec { background: var(--error-container); color: var(--error); }
 #ctxmeter[hidden] { display: none; }
 .ctxbar { position: relative; flex: 1; height: 4px; background: var(--surface-highest); border-radius: 2px; overflow: hidden; }
 .ctxfill { height: 100%; width: 0; background: var(--primary); transition: width .3s, background .3s; border-radius: 2px; }
@@ -134,84 +183,147 @@ footer { background: var(--surface); padding: 4px 12px; padding-bottom: max(10px
 .ctxthr { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--on-surface-variant); opacity: .5; }
 #compress { padding: 2px 8px; font-size: 12px; border-radius: 8px; height: 24px; }
 #compress .ms { font-size: 16px; }
-.composer { display: flex; gap: 6px; align-items: flex-end; background: var(--surface-high); border-radius: 28px; padding: 4px; }
-#audiochip, #recchip { display: none; align-items: center; gap: 10px; padding: 6px 8px 8px; }
-#audiochip audio { height: 36px; flex: 1; min-width: 0; }
-#audiochip .dur { font-size: 12px; color: var(--on-surface-variant); }
-#audiochip > .ms { color: var(--primary); }
-#recchip { color: var(--error); font-weight: 500; }
-.recdot { width: 12px; height: 12px; border-radius: 50%; background: var(--error); animation: blink 1s steps(2) infinite; }
-#micbtn.rec { background: var(--error-container); color: var(--error); }
-.msg.user .voice { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; }
-.msg.user .voice audio { height: 34px; max-width: 220px; }
-#imgchip { display: none; align-items: center; gap: 10px; padding: 6px 8px 8px; }
-#imgchip img { height: 64px; width: 64px; object-fit: cover; border-radius: 12px; }
-#imgchip span { font-size: 13px; color: var(--on-surface-variant); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#input { flex: 1; border: none; background: transparent; padding: 12px 4px; min-height: 48px; max-height: 180px; resize: none; border-radius: 0; }
-#input:focus { border: none; padding: 12px 4px; }
-#imgbtn { color: var(--on-surface-variant); }
-#send { width: 48px; height: 48px; padding: 0; border-radius: 50%; flex: none; background: var(--primary); color: var(--on-primary); }
-#send:disabled { background: var(--surface-highest); color: var(--on-surface-variant); opacity: 1; }
-body.drag main { outline: 3px dashed var(--primary); outline-offset: -10px; border-radius: 16px; }
+/* Zone de saisie : carte blanche posée sur un plateau qui s'agrandit pendant la génération */
+.tray { border-radius: 28px; transition: background-color .25s; }
+.tray.busy { background: var(--surface-container); }
+.composer { position: relative; background: var(--card); border: 1px solid var(--card-line); border-radius: 24px; padding: 14px 10px 8px 18px;
+  box-shadow: 0 1px 2px rgba(15,20,30,.04), 0 8px 24px -10px rgba(15,20,30,.14); transition: border-color .15s, box-shadow .15s; }
+.composer:focus-within { border-color: color-mix(in srgb, var(--primary) 45%, var(--card-line)); box-shadow: 0 1px 2px rgba(15,20,30,.04), 0 10px 28px -10px rgba(15,20,30,.2); }
+.attachrow { display: flex; flex-wrap: wrap; gap: 8px; padding-right: 40px; }
+.attachrow:has(> .pill[style*="flex"]) { margin-bottom: 8px; }
+.pill { display: none; align-items: center; gap: 8px; max-width: 100%; height: 36px; padding: 0 4px 0 6px; border: 1px solid var(--card-line); border-radius: 10px; background: var(--card); font-size: 13.5px; font-weight: 500; }
+.pill > .ms { color: var(--on-surface-variant); margin-left: 2px; }
+.pill .x { width: 26px; height: 26px; padding: 0; border-radius: 7px; color: var(--on-surface-variant); flex: none; }
+.pill .x:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+#imgchip img { height: 24px; width: 24px; object-fit: cover; border-radius: 5px; border: 1px solid var(--card-line); }
+#imgchip span, #docchip .docname b { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#docchip .docname { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+#docchip .docname small { color: var(--on-surface-variant); font-size: 12px; font-weight: 400; white-space: nowrap; }
+#audiochip { height: 44px; } #audiochip audio { height: 32px; width: 220px; max-width: 46vw; }
+#audiochip .dur { font-size: 12px; color: var(--on-surface-variant); font-weight: 400; }
+#recchip { color: var(--error); padding: 0 12px; } #recchip .hint { font-weight: 400; }
+.recdot { width: 10px; height: 10px; border-radius: 50%; background: var(--error); animation: blink 1s steps(2) infinite; }
+.inputrow { display: flex; align-items: flex-start; gap: 6px; }
+#input { flex: 1; border: none; background: transparent; padding: 4px 0; min-height: 56px; max-height: 200px; resize: none; border-radius: 0; font-size: 16px; line-height: 1.5; caret-color: var(--primary); }
+#input:focus { border: none; padding: 4px 0; }
+#input::placeholder { color: var(--on-surface-variant); opacity: .8; }
+.tray.busy #input::placeholder { color: var(--primary); opacity: .75; }
+button.tb { width: 40px; height: 40px; padding: 0; border-radius: 12px; color: var(--on-surface-variant); flex: none; }
+button.tb:hover { background: color-mix(in srgb, var(--on-surface) 7%, transparent); color: var(--on-surface); }
+button.tb.toggle[aria-pressed="true"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+button.tb.toggle[aria-pressed="true"] .ms { font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24; }
+#presetbtn { margin: -6px 0 0; }
+#presetbtn.on { color: var(--primary); }
+#presetmenu { position: absolute; right: 8px; bottom: calc(100% - 8px); z-index: 5; min-width: 240px; background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; padding: 6px;
+  box-shadow: 0 2px 4px rgba(15,20,30,.06), 0 16px 40px -12px rgba(15,20,30,.28); display: flex; flex-direction: column; }
+#presetmenu[hidden] { display: none; }
+#presetmenu button { justify-content: flex-start; color: var(--on-surface); border-radius: 10px; padding: 9px 12px; font-weight: 400; gap: 10px; }
+#presetmenu button .ms { font-size: 20px; color: var(--on-surface-variant); }
+#presetmenu button[aria-checked="true"] { background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-weight: 500; }
+#presetmenu button[aria-checked="true"] .ms { color: var(--primary); }
+.toolbar { display: flex; align-items: center; gap: 4px; margin: 10px 0 0 -8px; }
+.toolbar .sep { width: 1px; height: 22px; background: var(--card-line); margin: 0 6px; }
+.toolbar .grow { flex: 1; }
+#send { width: 44px; height: 44px; padding: 0; border-radius: 50%; flex: none; margin-left: 4px; background: var(--ink); color: var(--on-ink);
+  transition: opacity .18s, transform .22s cubic-bezier(.2,.9,.3,1.2), background-color .15s; }
+#send:hover { background: color-mix(in srgb, var(--ink) 86%, var(--card)); }
+#send:not(.show) { opacity: 0; transform: scale(.6); pointer-events: none; }
+#send:disabled { opacity: 0; }
+.trayfoot { display: none; align-items: center; gap: 8px; padding: 9px 16px 10px; font-size: 13.5px; color: var(--on-surface-variant); }
+.tray.busy .trayfoot { display: flex; }
+.trayfoot #traytext { flex: 1; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } #send { transition: none; } }
+/* Suggestions sous la zone de saisie (conversation vide) */
+.suggest { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.suggest[hidden] { display: none; }
+.suggest button { border: 1px solid var(--card-line); background: var(--card); color: var(--on-surface); border-radius: 12px; padding: 8px 14px 8px 10px; font-size: 14px; font-weight: 400; gap: 8px; }
+.suggest button:hover { background: var(--card); border-color: color-mix(in srgb, var(--on-surface) 25%, var(--card-line)); }
+.suggest button .ms { font-size: 20px; }
+@media (max-width: 600px) {
+  .suggest { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 10px -14px 0; padding: 0 14px 2px; }
+  .suggest::-webkit-scrollbar { display: none; }
+  .suggest button { flex: none; }
+}
+.suggest .c1 { color: #7c4dff; } .suggest .c2 { color: #ef7d22; } .suggest .c3 { color: #e5484d; } .suggest .c4 { color: #12a594; }
+::selection { background: color-mix(in srgb, var(--primary) 26%, transparent); }
+/* Bouton « revenir en bas » : visible quand on a remonté la discussion */
+#tobottom { position: sticky; bottom: 4px; display: flex; justify-content: center; pointer-events: none; height: 0; overflow: visible; }
+#tobottom button { pointer-events: auto; transform: translateY(-52px); width: 40px; height: 40px; padding: 0; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--card-line); color: var(--on-surface); box-shadow: var(--shadow-lg); transition: opacity .15s; }
+#tobottom[hidden] { display: none; }
+body.drag main { outline: 2px dashed color-mix(in srgb, var(--primary) 60%, transparent); outline-offset: -10px; border-radius: 20px; background: color-mix(in srgb, var(--primary) 4%, transparent); }
 
-/* Tiroirs M3 (navigation drawer / bottom-sheet-like) */
-.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 10; }
+/* Tiroirs : panneaux latéraux sur fond neutre, contenus en cartes */
+.scrim { position: fixed; inset: 0; background: rgba(15,20,30,.28); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); z-index: 10; }
 .scrim[hidden] { display: none; }
-.sheet { position: fixed; top: 0; bottom: 0; width: min(360px, 88vw); background: var(--surface-low); z-index: 11; display: flex; flex-direction: column; transition: transform .28s cubic-bezier(.2,0,0,1); }
-#drawer { left: 0; transform: translateX(-105%); border-radius: 0 16px 16px 0; } #drawer.open { transform: none; }
-#settings { right: 0; transform: translateX(105%); width: min(420px, 94vw); border-radius: 16px 0 0 16px; } #settings.open { transform: none; }
-.sheethead { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px 24px; padding-top: max(12px, env(safe-area-inset-top)); font-size: 22px; }
+.sheet { position: fixed; top: 8px; bottom: 8px; width: min(360px, 88vw); background: var(--surface); border: 1px solid var(--card-line); box-shadow: var(--shadow-lg); z-index: 11; display: flex; flex-direction: column; transition: transform .32s cubic-bezier(.16,1,.3,1); }
+#drawer { left: 8px; transform: translateX(calc(-100% - 24px)); border-radius: 20px; } #drawer.open { transform: none; }
+#settings { right: 8px; transform: translateX(calc(100% + 24px)); width: min(420px, calc(100vw - 16px)); border-radius: 20px; } #settings.open { transform: none; }
+.sheethead { display: flex; align-items: center; gap: 4px; padding: 10px 8px 6px 20px; padding-top: max(10px, env(safe-area-inset-top)); font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 .sheethead span:first-child { flex: 1; }
-.sheetbody { flex: 1; overflow-y: auto; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
-#newconv { justify-content: flex-start; padding: 16px 20px; border-radius: 16px; margin-bottom: 8px; }
-#convlist { display: flex; flex-direction: column; gap: 2px; }
-.conv { display: flex; align-items: center; gap: 12px; border-radius: 28px; padding: 10px 8px 10px 16px; cursor: pointer; min-height: 56px; }
-.conv:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
-.conv.cur { background: var(--secondary-container); color: var(--on-secondary-container); }
-.conv > .ms { color: var(--on-surface-variant); }
+.sheetbody { flex: 1; overflow-y: auto; padding: 6px 12px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+#newconv { justify-content: flex-start; padding: 12px 16px; margin-bottom: 2px; }
+#convlist { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.conv { display: flex; align-items: center; gap: 10px; border-radius: 12px; border: 1px solid transparent; padding: 8px 4px 8px 12px; cursor: pointer; min-height: 54px; }
+.conv:hover { background: color-mix(in srgb, var(--on-surface) 5%, transparent); }
+.conv.cur { background: var(--card); border-color: var(--card-line); box-shadow: var(--shadow-sm); }
+.conv > .ms { color: var(--on-surface-variant); font-size: 20px; }
 .conv .t { flex: 1; min-width: 0; } .conv .t div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; }
 .conv .t small { color: var(--on-surface-variant); font-size: 12px; }
-.conv button { width: 40px; height: 40px; }
-.card { background: var(--surface-container); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.card h3 { margin: 0; font-size: 14px; font-weight: 500; color: var(--primary); display: flex; align-items: center; gap: 8px; }
-.card h3 .ms { font-size: 20px; }
+.conv button { width: 34px; height: 34px; border-radius: 9px; opacity: .55; }
+.conv:hover button, .conv.cur button, .conv button:focus-visible { opacity: 1; }
+@media (pointer: coarse) { .conv button { opacity: .8; } }
+.conv .t input { font: inherit; font-size: 14px; font-weight: 500; width: 100%; border: 1px solid color-mix(in srgb, var(--primary) 55%, var(--card-line)); border-radius: 8px; background: var(--card); color: inherit; outline: none; padding: 3px 8px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.conv .t small.snip { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.convsearch { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--card-line); border-radius: 12px; padding: 0 12px; height: 42px; color: var(--on-surface-variant); transition: border-color .15s, box-shadow .15s; }
+.convsearch:focus-within { border-color: color-mix(in srgb, var(--primary) 55%, var(--card-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.convsearch .ms { font-size: 20px; }
+.convsearch input { flex: 1; min-width: 0; border: none; background: transparent; color: var(--on-surface); font: inherit; font-size: 14.5px; outline: none; }
+.card { background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow-sm); border-radius: 18px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.card h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--on-surface); display: flex; align-items: center; gap: 8px; letter-spacing: -.005em; }
+.card h3 .ms { font-size: 18px; color: var(--on-surface-variant); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.ctl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--on-surface-variant); }
-#o-sys { min-height: 64px; resize: vertical; }
+.ctl { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; color: var(--on-surface-variant); }
+#o-sys { min-height: 72px; resize: vertical; font-size: 14px; }
 .info { font-size: 12.5px; color: var(--on-surface-variant); line-height: 1.5; }
 #mem.warn-mem, #store.warn-mem { color: var(--error); }
-#cachepanel { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+#cachepanel { display: flex; flex-direction: column; gap: 4px; font-size: 13px; border: 1px solid var(--card-line); border-radius: 12px; padding: 4px 4px 4px 12px; }
 #cachepanel[hidden] { display: none; }
 #cachepanel .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; }
-#cachepanel button { padding: 6px 12px; }
-.tips div { background: var(--surface-high); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--on-surface-variant); }
+#cachepanel .row + .row { border-top: 1px solid var(--card-line); }
+#cachepanel button { padding: 6px 12px; color: var(--error); }
+.tips { display: flex; flex-direction: column; gap: 8px; }
+.tips div:not(.tips) { background: var(--surface-low); border: 1px solid var(--card-line); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--on-surface-variant); }
 .hint { font-size: 12px; color: var(--on-surface-variant); }
-details.risks summary { cursor: pointer; font-size: 14px; color: var(--primary); font-weight: 500; }
+details.risks summary { cursor: pointer; font-size: 13.5px; color: var(--on-surface); font-weight: 500; }
 details.risks ul { margin: 8px 0; padding-left: 18px; font-size: 13px; color: var(--on-surface-variant); display: flex; flex-direction: column; gap: 6px; }
 details.risks b { color: var(--on-surface); font-weight: 500; }
-#load { width: 100%; }
+#load { width: 100%; padding: 12px 20px; }
 .chiprow { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.hwc { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-high); }
-.hwc .ms { font-size: 28px; color: var(--primary); }
+.hwc { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-low); border: 1px solid var(--card-line); }
+.hwc .ms { font-size: 24px; color: var(--on-surface-variant); }
 .hwc b { font-size: 13px; font-weight: 500; display: block; }
 .hwc small { color: var(--on-surface-variant); font-size: 11px; display: block; }
-.hwc.off { opacity: .45; } .hwc.off .ms { color: var(--on-surface-variant); }
-.hwc.on { background: var(--secondary-container); color: var(--on-secondary-container); outline: 2px solid var(--primary); }
+.hwc.off { opacity: .45; }
+.hwc.on { background: var(--card); border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.hwc.on .ms { color: var(--on-surface); }
 .stat { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (pointer: coarse) { textarea, select, input { font-size: 16px !important; } }
-/* Snackbar M3 : message court et discret */
-#snack { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 20;
-  max-width: min(560px, calc(100vw - 32px)); background: var(--on-surface); color: var(--surface); border-radius: 4px; padding: 12px 8px 12px 16px; font-size: 14px;
-  display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.3); transition: opacity .2s, transform .2s; }
+/* Notification courte */
+#snack { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; z-index: 20;
+  max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: var(--on-ink); border-radius: 14px; padding: 10px 8px 10px 16px; font-size: 14px;
+  display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow-lg); transition: opacity .2s, transform .25s cubic-bezier(.16,1,.3,1); }
 #snack.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-#snack button { color: var(--primary-container); padding: 6px 10px; flex: none; }
+#snack button { color: var(--on-ink); background: color-mix(in srgb, var(--on-ink) 14%, transparent); padding: 6px 12px; border-radius: 9px; flex: none; }
 </style>
 </head>
 <body>
 <div id="topbar">
   <button class="icon" id="menu-btn" title="Conversations" aria-label="Conversations"><span class="ms">menu</span></button>
   <div id="titlebox" title="Réglages">
-    <div id="convtitle">Nouvelle conversation</div>
+    <div id="convtitle" data-noi18n>Nouvelle conversation</div>
     <div id="status"><span class="dot"></span><span id="stext">Non chargé</span><span id="chips"></span></div>
   </div>
   <button class="icon" id="newconv-top" title="Nouvelle conversation" aria-label="Nouvelle conversation"><span class="ms">edit_square</span></button>
@@ -219,20 +331,37 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
 </div>
 <div id="bar"><div></div></div>
 
-<main id="main"><div class="wrap" id="chat"></div></main>
+<main id="main"><div class="wrap" id="chat"></div><div id="tobottom" hidden><button class="icon" title="Aller en bas" aria-label="Aller en bas"><span class="ms">arrow_downward</span></button></div></main>
 
 <footer><div class="inner">
   <div id="ctxmeter" hidden><div class="ctxbar"><div class="ctxfill"></div><div class="ctxthr"></div></div><span id="ctxtext"></span><button id="compress" title="Résumer les anciens échanges pour libérer du contexte"><span class="ms">compress</span>Compresser</button></div>
-  <div id="audiochip"><span class="ms">graphic_eq</span><audio controls></audio><span class="dur"></span><button class="icon" id="audiodel" title="Retirer l'audio" aria-label="Retirer l'audio"><span class="ms">close</span></button></div>
-  <div id="recchip"><span class="recdot"></span><span id="rectime">0:00</span><span class="hint">Enregistrement… appuyez sur ■ pour terminer</span></div>
-  <div id="imgchip"><img alt=""><span></span><button class="icon" id="imgdel" title="Retirer l'image" aria-label="Retirer l'image"><span class="ms">close</span></button></div>
-  <div class="composer">
-    <button class="icon" id="imgbtn" title="Photo, image ou fichier audio" aria-label="Joindre une photo, une image ou un fichier audio"><span class="ms">attach_file</span></button>
-    <input id="imgfile" type="file" accept="image/*,audio/*" hidden>
-    <textarea id="input" rows="1" placeholder="Message" disabled></textarea>
-    <button class="icon" id="micbtn" title="Enregistrer un message vocal" aria-label="Enregistrer un message vocal" disabled><span class="ms">mic</span></button>
-    <button id="send" class="primary" disabled aria-label="Envoyer"><span class="ms">arrow_upward</span></button>
+  <div class="tray" id="tray">
+    <div class="composer" id="composer">
+      <div class="attachrow">
+        <div id="audiochip" class="pill"><span class="ms sm">graphic_eq</span><audio controls></audio><span class="dur"></span><button class="x" id="audiodel" title="Retirer l'audio" aria-label="Retirer l'audio"><span class="ms sm">close</span></button></div>
+        <div id="recchip" class="pill"><span class="recdot"></span><span id="rectime">0:00</span><span class="hint">Enregistrement… appuyez sur ■ pour terminer</span></div>
+        <div id="docchip" class="pill"><span class="ms sm">description</span><span class="docname"><b data-noi18n></b><small></small></span><button class="x" id="docdel" title="Retirer le document" aria-label="Retirer le document"><span class="ms sm">close</span></button></div>
+        <div id="imgchip" class="pill"><img alt=""><span></span><button class="x" id="imgdel" title="Retirer l'image" aria-label="Retirer l'image"><span class="ms sm">close</span></button></div>
+      </div>
+      <div class="inputrow">
+        <textarea id="input" rows="2" placeholder="Message" disabled></textarea>
+        <button class="tb" id="presetbtn" title="Assistant" aria-label="Choisir un assistant" aria-haspopup="menu" aria-expanded="false"><span class="ms">auto_fix_high</span></button>
+        <div id="presetmenu" role="menu" hidden></div>
+      </div>
+      <div class="toolbar">
+        <button class="tb" id="imgbtn" title="Photo, document ou fichier audio" aria-label="Joindre une photo, un document ou un fichier audio"><span class="ms">add</span></button>
+        <input id="imgfile" type="file" accept="image/*,audio/*,text/*,application/pdf,application/json,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.css,.js,.mjs,.ts,.tsx,.jsx,.py,.java,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.swift,.kt,.sql,.sh,.yaml,.yml,.toml,.ini,.log,.tex,.srt,.vtt" hidden>
+        <span class="sep" aria-hidden="true"></span>
+        <button class="tb toggle" id="thinkbtn" title="Réflexion avant de répondre" aria-pressed="false"><span class="ms">lightbulb</span></button>
+        <button class="tb toggle" id="ttsbtn" title="Lire les réponses à voix haute" aria-pressed="false"><span class="ms">volume_up</span></button>
+        <span class="grow"></span>
+        <button class="tb" id="micbtn" title="Enregistrer un message vocal" aria-label="Enregistrer un message vocal" disabled><span class="ms">mic</span></button>
+        <button id="send" disabled aria-label="Envoyer"><span class="ms">arrow_upward</span></button>
+      </div>
+    </div>
+    <div class="trayfoot" id="trayfoot" aria-live="polite"><span class="ms sm">psychology</span><span id="traytext">Préparation…</span><span class="ms sm spin" aria-hidden="true">progress_activity</span></div>
   </div>
+  <div class="suggest" id="suggest" hidden></div>
 </div></footer>
 
 <div id="snack" role="status" aria-live="polite"><span></span></div>
@@ -241,6 +370,7 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
   <div class="sheethead"><span>Conversations</span><button class="icon" data-close title="Fermer"><span class="ms">close</span></button></div>
   <div class="sheetbody">
     <button id="newconv" class="tonal"><span class="ms">edit_square</span>Nouvelle conversation</button>
+    <label class="convsearch"><span class="ms">search</span><input id="convsearch" type="search" placeholder="Rechercher" aria-label="Rechercher dans les conversations" autocomplete="off"></label>
     <div id="convlist"></div>
   </div>
 </aside>
@@ -293,12 +423,20 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
       <label class="chk">Réflexion avant de répondre <input id="think" type="checkbox"></label>
       <label class="chk" title="Micro et fichiers audio (Gemma 4 E2B / E4B). Ajoute l'encodeur audio au modèle : un peu plus de mémoire."><span>Audio (micro et fichiers)<br><small class="hint" id="o-audio-hint"></small></span> <input id="o-audio" type="checkbox"></label>
       <div id="opts" style="display:flex;flex-direction:column;gap:12px">
+        <div class="ctl">Assistant <select id="o-preset"></select></div>
         <div class="ctl">Prompt système <textarea id="o-sys" rows="2" placeholder="Ex. : Tu es un assistant concis."></textarea></div>
         <div class="grid2">
           <div class="ctl">Top-k <input id="o-topk" type="number" min="1" max="256" value="64"></div>
           <div class="ctl">Top-p <input id="o-topp" type="number" min="0.05" max="1" step="0.05" value="0.95"></div>
         </div>
       </div>
+    </div>
+    <div class="card">
+      <h3><span class="ms">translate</span>Interface</h3>
+      <div class="ctl">Langue
+        <select id="o-lang"><option value="auto">Auto (langue du navigateur)</option><option value="fr">Français</option><option value="en">English</option></select>
+      </div>
+      <label class="chk">Lire les réponses à voix haute <input id="o-tts" type="checkbox"></label>
     </div>
     <div class="card">
       <h3><span class="ms">data_usage</span>Contexte</h3>
@@ -674,9 +812,9 @@ async function loadLitert({ litert, mobile, lite, ctxOverride, ctxOpt, audio }) 
 
 // Conversation LiteRT (cache KV) liée à une conversation de l'interface : réutilisée tant que
 // l'identifiant, les réglages et la longueur de l'historique concordent, recréée sinon.
-async function ensureConv(past, { maxTokens, temperature, thinking, system, topK, topP, convId }) {
+async function ensureConv(past, { maxTokens, temperature, thinking, system, topK, topP, convId, reset }) {
   const key = JSON.stringify([convId, maxTokens, temperature, thinking, system, topK, topP]);
-  if (!lConv || lConvKey !== key || lConvLen !== past.length) {
+  if (!lConv || reset || lConvKey !== key || lConvLen !== past.length) {
     await lConv?.delete?.().catch(() => {});
     lConv = await lEngine.createConversation({
       // Historique chargé dans le cache KV tout de suite, mais seulement s'il y en a un : certains
@@ -943,8 +1081,178 @@ self.onmessage = async ({ data }) => {
 };
 </script>
 
+<script type="text/js-worker" id="fake-worker-src">
+// Moteur factice pour les tests automatisés (page ouverte avec ?fake=1) : aucun modèle n'est téléchargé,
+// la « réponse » reprend le dernier message et contient un tableau, du code et une formule.
+let stopped = false, n = 0;
+self.onmessage = async ({ data: d }) => {
+  if (d.type === "load") postMessage({ type: "ready", ctx: 8192, audio: false, textOnly: false });
+  else if (d.type === "prime") postMessage({ type: "primed" });
+  else if (d.type === "stop") stopped = true;
+  else if (d.type === "summarize") postMessage({ type: "summary", text: "Résumé factice." });
+  else if (d.type === "generate") {
+    stopped = false; n++;
+    const last = d.messages.at(-1).content.filter((c) => c.type === "text").map((c) => c.text).join(" ");
+    const reply = `Réponse ${n} — écho : ${last.slice(0, 400)}\n\n| Nom | Valeur |\n|:--|--:|\n| a | 1 |\n| b | 2 |\n\n\`\`\`js\nconst x = 42; // commentaire\n\`\`\`\n\nFormule $E = mc^2$ et\n$$\n\\int_0^1 x\\,dx = \\frac{1}{2}\n$$`;
+    let out = "";
+    for (const ch of reply.match(/[\s\S]{1,12}/g)) {
+      if (stopped) break;
+      out += ch; postMessage({ type: "update", text: out, nTok: out.length, tps: 50 });
+      await new Promise((r) => setTimeout(r, 4));
+    }
+    postMessage({ type: "complete", text: out, nTok: out.length, tps: 50, ttft: 0.01, promptTok: 10 });
+  }
+};
+</script>
 <script type="module">
 const $ = (id) => document.getElementById(id);
+
+// ---------- Langue de l'interface : français (texte source) ou anglais ----------
+// Les textes de l'interface sont écrits en français ; en anglais, chaque texte affiché (nœuds texte, title,
+// placeholder, aria-label) est traduit à la volée : correspondance exacte, sinon règles sur des fragments.
+// Le contenu des messages (marqué data-noi18n) n'est jamais traduit.
+const LANG_KEY = "pocketbrain-lang";
+let langPref = "auto"; try { langPref = localStorage.getItem(LANG_KEY) || "auto"; } catch {}
+const LANG = langPref === "fr" || langPref === "en" ? langPref : /^fr\b/i.test(navigator.language || "") ? "fr" : "en";
+const LOCALE = LANG === "fr" ? "fr-FR" : "en-US";
+document.documentElement.lang = LANG;
+const EN = {
+  "Conversations": "Conversations", "Réglages": "Settings", "Nouvelle conversation": "New conversation", "Non chargé": "Not loaded",
+  "Aller en bas": "Scroll to bottom", "Compresser": "Compress", "Résumer les anciens échanges pour libérer du contexte": "Summarize older messages to free up context",
+  "Retirer l'audio": "Remove audio", "Retirer l'image": "Remove image", "Retirer le document": "Remove document",
+  "Enregistrement… appuyez sur ■ pour terminer": "Recording… press ■ to finish",
+  "Photo, document ou fichier audio": "Photo, document or audio file", "Joindre une photo, un document ou un fichier audio": "Attach a photo, a document or an audio file",
+  "Photo ou image": "Photo or image", "Message": "Message", "Démarrez le modèle pour discuter": "Start the model to chat",
+  "Enregistrer un message vocal": "Record a voice message", "Envoyer": "Send", "Arrêter": "Stop", "Fermer": "Close",
+  "Rechercher": "Search", "Rechercher dans les conversations": "Search conversations", "Aucun résultat.": "No results.",
+  "Aucune conversation pour l'instant.": "No conversations yet.", "Supprimer": "Delete", "Supprimer la conversation": "Delete conversation",
+  "Renommer": "Rename", "Renommer la conversation": "Rename conversation",
+  "Modèle": "Model", "Matériel": "Hardware", "Moteur": "Engine", "Auto (le plus rapide)": "Auto (fastest)", "Auto": "Auto",
+  "LiteRT-LM (Google)": "LiteRT-LM (Google)", "Précision (transformers.js)": "Precision (transformers.js)",
+  "q4 (CPU / GPU sans fp16)": "q4 (CPU / GPU without fp16)", "Mode économe (moins de mémoire)": "Low-memory mode",
+  "Coupe les images et réduit le contexte pour consommer moins de mémoire. Activé automatiquement après un plantage.": "Turns off images and shrinks the context to use less memory. Turned on automatically after a crash.",
+  "Charger le modèle": "Load model", "Réponses": "Responses", "Tokens max": "Max tokens", "Température": "Temperature",
+  "Réflexion avant de répondre": "Think before answering", "Audio (micro et fichiers)": "Audio (microphone and files)",
+  "Micro et fichiers audio (Gemma 4 E2B / E4B). Ajoute l'encodeur audio au modèle : un peu plus de mémoire.": "Microphone and audio files (Gemma 4 E2B / E4B). Adds the audio encoder to the model: a bit more memory.",
+  "Sur mobile, désactive les images (mémoire)": "On phones, turns off images (memory)",
+  "Assistant": "Assistant", "Prompt système": "System prompt", "Ex. : Tu es un assistant concis.": "E.g. You are a concise assistant.",
+  "Interface": "Interface", "Langue": "Language", "Auto (langue du navigateur)": "Auto (browser language)", "Lire les réponses à voix haute": "Read answers aloud",
+  "Contexte": "Context", "Taille (tokens)": "Size (tokens)", "Compression à (%)": "Compress at (%)", "Compression automatique": "Automatic compression",
+  "Avancé": "Advanced", "Images": "Images", "Toujours": "Always", "Jamais": "Never", "Repli transformers.js": "transformers.js fallback", "Auto (PC seulement)": "Auto (PC only)",
+  "Correctif shaders GPU Qualcomm (Adreno)": "Qualcomm GPU shader fix (Adreno)", "Auto (GPU Qualcomm)": "Auto (Qualcomm GPU)",
+  "Autoriser les combinaisons déconseillées": "Allow risky combinations", "Combinaisons qui peuvent planter": "Combinations that may crash",
+  "Téléphone 8 Go : images + audio ensemble": "8 GB phone: images + audio together", "→ l'onglet est coupé pendant l'encodage de l'audio.": "→ the tab is killed while encoding audio.",
+  "Gemma 4 E4B, 12B, Qwen3.5 4B, LFM3 sur téléphone": "Gemma 4 E4B, 12B, Qwen3.5 4B, LFM3 on a phone", "→ mémoire insuffisante, onglet coupé au chargement ou à la première réponse.": "→ not enough memory, tab killed while loading or at the first answer.",
+  "Gemma 4 E2B sur iPhone": "Gemma 4 E2B on iPhone", "→ dépasse la mémoire qu'iOS accorde à un onglet.": "→ exceeds the memory iOS grants a tab.",
+  "transformers.js sur téléphone": "transformers.js on a phone", "(repli « Toujours ») → garde le modèle en mémoire JavaScript, onglet coupé.": "(fallback \"Always\") → keeps the model in JavaScript memory, tab killed.",
+  "LiteRT-LM sur CPU avec Gemma 4": "LiteRT-LM on CPU with Gemma 4", "→ le moteur s'arrête (bug LiteRT-LM). Qwen3 0.6B fonctionne.": "→ the engine stops (LiteRT-LM bug). Qwen3 0.6B works.",
+  "CPU (WASM) avec Gemma 4 E4B": "CPU (WASM) with Gemma 4 E4B", "→ dépasse la limite de 4 Go de WebAssembly. E2B fonctionne mais lentement (~1 tok/s).": "→ exceeds WebAssembly's 4 GB limit. E2B works but slowly (~1 tok/s).",
+  "Correctif Qualcomm « Jamais » sur Adreno 6xx": "Qualcomm fix \"Never\" on Adreno 6xx", "→ les réponses sortent vides.": "→ answers come out empty.",
+  "Contexte 16k ou 32k sur téléphone": "16k or 32k context on a phone", "→ le cache du modèle grossit, risque de manque de mémoire.": "→ the model cache grows, may run out of memory.",
+  "NPU sous Linux": "NPU on Linux", "→ ne plante pas, mais calcule sur le CPU (lent).": "→ doesn't crash, but computes on the CPU (slow).",
+  "Après un plantage, la page passe en mode économe et le signale ; vous pouvez l'annuler.": "After a crash, the page switches to low-memory mode and says so; you can undo it.",
+  "Appareil": "Device", "Modèles téléchargés": "Downloaded models", "Aucun modèle en cache.": "No cached models.",
+  "Copier le diagnostic": "Copy diagnostics", "Copié ✓": "Copied ✓", "Copier": "Copy", "Copié": "Copied",
+  "Bonjour": "Hello", "Posez une question ou envoyez une photo.": "Ask a question or send a photo.", "Gemma 4 tourne sur cet appareil. Rien n'en sort.": "Gemma 4 runs on this device. Nothing leaves it.",
+  "Démarrer": "Start", "Explique-moi un concept simplement": "Explain a concept simply", "Aide-moi à écrire un message": "Help me write a message", "Idées de recettes rapides": "Quick recipe ideas",
+  "Réflexion": "Thinking", "Réflexion en cours…": "Thinking…", "Génération…": "Generating…", "Reprise de la conversation…": "Resuming the conversation…",
+  "Modifier et renvoyer": "Edit and resend", "Message modifié": "Edited message", "Annuler": "Cancel", "La pièce jointe ne sera pas renvoyée.": "The attachment won't be resent.",
+  "Attendez la fin de la réponse pour modifier un message.": "Wait for the answer to finish before editing a message.", "Attendez la fin de la réponse.": "Wait for the answer to finish.",
+  "Démarrez le modèle pour renvoyer le message.": "Start the model to resend the message.",
+  "Copier la réponse": "Copy answer", "Copier le code": "Copy code", "Lire à voix haute": "Read aloud", "Arrêter la lecture": "Stop reading", "Régénérer": "Regenerate",
+  "Lecture vocale indisponible dans ce navigateur.": "Speech is not available in this browser.", "Réponse copiée": "Answer copied",
+  "Micro inaccessible : autorisez-le dans le navigateur.": "Microphone unavailable: allow it in the browser.",
+  "Ce modèle ne prend pas l'audio. Choisissez Gemma 4 E2B ou E4B avec « Audio » activé dans les réglages.": "This model doesn't take audio. Choose Gemma 4 E2B or E4B with \"Audio\" turned on in settings.",
+  "Audio indisponible : choisissez Gemma 4 E2B / E4B et activez « Audio » dans les réglages": "Audio unavailable: choose Gemma 4 E2B / E4B and turn on \"Audio\" in settings",
+  "Images désactivées sur mobile pour économiser la mémoire": "Images are off on phones to save memory",
+  "Images indisponibles avec ce moteur (mode CPU : limite mémoire WASM de 4 Go)": "Images unavailable with this engine (CPU mode: 4 GB WASM memory limit)",
+  "Mode économe : rechargez le modèle pour l'appliquer.": "Low-memory mode: reload the model to apply it.", "Audio : rechargez le modèle pour l'appliquer.": "Audio: reload the model to apply it.",
+  "Un contexte plus grand garde plus d'historique mais demande plus de mémoire (cache KV). Le prompt système et l'échantillonnage s'appliquent au prochain message.": "A larger context keeps more history but needs more memory (KV cache). The system prompt and sampling apply from the next message.",
+  "Page ouverte sans serveur : le modèle ne sera pas gardé en cache.": "Page opened without a server: the model won't be cached.",
+  "Aucune combinaison disponible": "No combination available", "Aucune combinaison moteur / matériel disponible sur cet appareil.": "No engine / hardware combination available on this device.",
+  "Lecture du document…": "Reading document…", "Aucun texte trouvé dans ce document (PDF scanné ?).": "No text found in this document (scanned PDF?).",
+  "Enregistrement impossible : le stockage de l'appareil est peut-être plein.": "Couldn't save: the device storage may be full.",
+  "Langue changée : rechargez la page pour l'appliquer.": "Language changed: reload the page to apply it.", "Recharger": "Reload",
+  "Message vocal": "Voice message", "Réponse en cours…": "Working on your request…", "Écrivez un message, joignez une photo ou un document…": "Ask anything, attach a photo or a document…",
+  "Réflexion…": "Thinking…", "Préparation…": "Getting ready…", "Rédaction de la réponse…": "Writing the answer…", "Choisir un assistant": "Choose an assistant",
+  "Résumer un document": "Summarize a document", "Décris cette image.": "Describe this image.", "Résume ce document.": "Summarize this document.",
+  "Réponds à la question ou à la demande formulée dans cet audio.": "Answer the question or request made in this audio.", "Document": "Document", "Image": "Image",
+  "Personnalisé": "Custom", "Utilisateur :": "User:", "Assistant :": "Assistant:", "Résumé de notre conversation jusqu'ici :": "Summary of our conversation so far:",
+  "D'accord, je garde ce contexte en tête.": "Okay, I'll keep this context in mind.",
+  "GPU : sur certains PC Linux, Chrome n'active pas Vulkan, et donc pas WebGPU. Activez chrome://flags/#enable-vulkan puis relancez Chrome (ou lancez « google-chrome --enable-features=Vulkan »). Sans cela, la page fonctionne quand même sur CPU, plus lentement.": "GPU: on some Linux PCs, Chrome doesn't enable Vulkan, and so no WebGPU. Turn on chrome://flags/#enable-vulkan then restart Chrome (or run \"google-chrome --enable-features=Vulkan\"). Without it, the page still works on CPU, more slowly.",
+  "GPU : il faut iOS / iPadOS 26 ou plus récent (WebGPU actif par défaut dans Safari et tous les navigateurs iOS). Mettez à jour l'appareil.": "GPU: iOS / iPadOS 26 or later is required (WebGPU on by default in Safari and every iOS browser). Update the device.",
+  "GPU : il faut Chrome (ou Edge, Samsung Internet) récent sur Android 12+ avec un GPU compatible (Adreno, Mali, Xclipse…). Mettez à jour le navigateur.": "GPU: a recent Chrome (or Edge, Samsung Internet) on Android 12+ with a supported GPU (Adreno, Mali, Xclipse…) is required. Update the browser.",
+  "GPU : WebGPU est actif par défaut dans Safari 26+ (macOS/iOS 26), Chrome et Edge, et Firefox 147+ sur Mac Apple Silicon. Mettez à jour le navigateur.": "GPU: WebGPU is on by default in Safari 26+ (macOS/iOS 26), Chrome and Edge, and Firefox 147+ on Apple Silicon Macs. Update the browser.",
+  "GPU : mettez à jour Chrome, Edge ou Firefox (WebGPU est actif par défaut sous Windows) et vérifiez les pilotes graphiques.": "GPU: update Chrome, Edge or Firefox (WebGPU is on by default on Windows) and check the graphics drivers.",
+  "Mobile : utilisez Gemma 4 E2B (2,3 Go à télécharger une fois, en Wi-Fi de préférence), au moins 6 Go de RAM, et gardez l'onglet au premier plan pendant le chargement. Le premier chargement compile les shaders et peut prendre une minute.": "Phone: use Gemma 4 E2B (2.3 GB to download once, preferably on Wi-Fi), at least 6 GB of RAM, and keep the tab in the foreground while loading. The first load compiles shaders and can take a minute.",
+  "Mac Apple Silicon : le GPU et la mémoire unifiée conviennent très bien ; Gemma 4 E4B est un bon choix à partir de 16 Go de RAM.": "Apple Silicon Mac: the GPU and unified memory work very well; Gemma 4 E4B is a good choice from 16 GB of RAM.",
+  "NPU : chemin expérimental. Les opérations non gérées par le NPU (attention à taille variable, cache KV) sont exécutées sur le CPU, la vitesse dépend fortement du pilote.": "NPU: experimental path. Operations the NPU doesn't handle (variable-size attention, KV cache) run on the CPU; speed depends heavily on the driver.",
+  "NPU : aucun navigateur ne pilote encore le NPU sous Linux (Chrome accepte WebNN « npu » mais calcule sur CPU ; Intel n'a pas de date). Les modèles LiteRT pour NPU Intel/Qualcomm ne tournent qu'en natif, pas dans une page web.": "NPU: no browser drives the NPU on Linux yet (Chrome accepts WebNN \"npu\" but computes on CPU; Intel has no date). LiteRT models for Intel/Qualcomm NPUs only run natively, not in a web page.",
+};
+// Fragments (textes composés à la volée) : appliqués dans l'ordre quand il n'y a pas de correspondance exacte.
+const EN_RULES = [
+  [/^Prêt · /, "Ready · "], [/^Téléchargement /, "Downloading "], [/^Initialisation : /, "Initializing: "], [/^Erreur : /, "Error: "], [/^Erreur worker : /, "Worker error: "],
+  [/^Échec du chargement : /, "Loading failed: "], [/^Compression impossible : /, "Compression failed: "], [/^Compression du contexte \(résumé des anciens échanges\)/, "Compressing context (summarizing older messages)"],
+  [/^Contexte compressé : /, "Context compressed: "], [/ messages résumés\)/, " messages summarized)"],
+  [/ — essayez un autre modèle ou un autre matériel\./, " — try another model or hardware."], [/ · essayez /, " · try "],
+  [/^Place insuffisante pour télécharger (.+?) \((.+?), (.+?) disponibles\)\..*$/, "Not enough space to download $1 ($2, $3 available). Delete a model under \"Downloaded models\" or free up space on the device."],
+  [/^Stockage : (\d+) modèle\(s\) en cache, (.+?) · encore ~(.+?) autorisés par le navigateur \(le disque de l'appareil peut en avoir moins\)/, "Storage: $1 model(s) cached, $2 · ~$3 more allowed by the browser (the device disk may have less)"],
+  [" — ce choix téléchargera ~", " — this choice will download ~"], [" — modèle déjà téléchargé ✓", " — model already downloaded ✓"],
+  [" ⚠ place insuffisante : supprimez un modèle ci-dessous ou libérez de l'espace sur l'appareil", " ⚠ not enough space: delete a model below or free up space on the device"],
+  [/^Besoin /, "Needs "], [/^Mémoire utilisée /, "Memory used "], [/ Go de VRAM/g, " GB VRAM"], [/ Go de RAM/g, " GB RAM"], [" (partagée avec le GPU)", " (shared with the GPU)"],
+  [" · risque de manque de mémoire", " · may run out of memory"], [", essayez ", ", try "],
+  [/^Mémoire : /, "Memory: "], ["RAM libre ", "free RAM "], ["VRAM libre ", "free VRAM "], ["RAM de l'appareil ", "device RAM "], [" (mémoire libre inaccessible au navigateur)", " (free memory is hidden from the browser)"],
+  [" chargé : ", " loaded: "], [" (estimé)", " (estimated)"], [" · mesuré : ", " · measured: "], [" — ce choix demande ", " — this choice needs "], [", pic ~", ", peak ~"], [" au chargement", " while loading"],
+  [" ⚠ risque de manquer de mémoire", " ⚠ may run out of memory"], [" (estimation)", " (estimate)"], [" → essayez ", " → try "], [" → fermez d'autres applications ou onglets", " → close other apps or tabs"],
+  [/^Le modèle est chargé avec un contexte de (\d+) tokens : rechargez-le pour appliquer (\d+)\.$/, "The model is loaded with a $1-token context: reload it to apply $2."],
+  [/^Contexte : /, "Context: "], [" restants · ", " left · "], ["compression au prochain message", "compression at the next message"], ["compression dans ~", "compression in ~"],
+  [" (seuil ", " (threshold "], ["compression auto désactivée", "automatic compression off"],
+  [/^Message vocal \((\d+) s\)$/, "Voice message ($1 s)"], [/ \(coupé à 30 s\)/, " (cut at 30 s)"], [/^Impossible de lire cet audio : /, "Couldn't read this audio: "],
+  [/^Impossible de lire ce document : /, "Couldn't read this document: "], [/ caractères/, " characters"], [/ · tronqué à /, " · truncated to "],
+  [/^Document tronqué : /, "Document truncated: "], [" caractères gardés sur ", " characters kept out of "], [" (contexte limité)", " (limited context)"],
+  [/ a manqué de mémoire\. Mode économe activé/, " ran out of memory. Low-memory mode on"], [/ sélectionné\.$/, " selected."], [/^LiteRT-LM indisponible \(/, "LiteRT-LM unavailable ("], [") → repli sur transformers.js WebGPU…", ") → falling back to transformers.js WebGPU…"],
+  [" — lourd pour un mobile", " — heavy for a phone"], [" ⚠ risque de plantage", " ⚠ may crash"], ["léger", "light"], ["très rapide", "very fast"], ["le plus capable", "most capable"],
+  ["GPU dédié", "Dedicated GPU"], [" estimé", " estimated"], [" mesuré", " measured"], [" · expérimental", " · experimental"], [" cœurs", " cores"],
+  ["WebGPU absent", "no WebGPU"], ["un seul GPU", "single GPU"], ["mémoire insuffisante sur iOS", "not enough memory on iOS"], ["pas d'export transformers.js de ce modèle", "no transformers.js export of this model"],
+  ["pas de NPU dans LiteRT-LM web", "no NPU in LiteRT-LM web"], ["trop lourd pour un mobile", "too heavy for a phone"], ["LiteRT-LM plante sur CPU avec Gemma 4", "LiteRT-LM crashes on CPU with Gemma 4"],
+  ["a échoué sur cet appareil", "failed on this device"], ["garde le modèle en mémoire, risque de plantage sur mobile", "keeps the model in memory, may crash on phones"],
+  ["non supporté sous ", "not supported on "], ["WebNN désactivé", "WebNN disabled"], ["pas de NPU détecté", "no NPU detected"], [" (calcul sur CPU)", " (computes on CPU)"], ["inconnu", "unknown"],
+  [/(\d) Go\b/g, "$1 GB"], [/ Go\/s/g, " GB/s"],
+  [/^NPU : activez WebNN dans (\S+) \(#web-machine-learning-neural-network\)\. Il faut Windows 11 24H2\+ et le pilote NPU à jour \(Intel, AMD ou Qualcomm\)\.$/, "NPU: turn on WebNN in $1 (#web-machine-learning-neural-network). Windows 11 24H2+ and an up-to-date NPU driver (Intel, AMD or Qualcomm) are required."],
+];
+function t(s) {
+  if (LANG === "fr" || !s) return s;
+  const k = s.trim();
+  if (Object.hasOwn(EN, k)) return s.replace(k, EN[k]);
+  let o = s;
+  for (const [a, b] of EN_RULES) o = typeof a === "string" ? o.replaceAll(a, b) : o.replace(a, b);
+  return o;
+}
+const I18N_ATTRS = ["title", "placeholder", "aria-label"];
+const i18nSkip = (n) => { const e = n.nodeType === 1 ? n : n.parentElement; return !e || !!e.closest("[data-noi18n], script, style, textarea, .ms"); };
+function i18nAttr(el, a) { const v = el.getAttribute(a); if (v) { const w = t(v); if (w !== v) el.setAttribute(a, w); } }
+function i18nNode(n) {
+  if (n.nodeType === 3) { if (!i18nSkip(n)) { const w = t(n.nodeValue); if (w !== n.nodeValue) n.nodeValue = w; } return; }
+  if (n.nodeType !== 1 || i18nSkip(n)) return;
+  for (const a of I18N_ATTRS) i18nAttr(n, a);
+  for (const c of n.childNodes) i18nNode(c);
+}
+if (LANG !== "fr") {
+  i18nNode(document.body);
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "childList") m.addedNodes.forEach(i18nNode);
+      else if (m.type === "characterData") i18nNode(m.target);
+      else if (!i18nSkip(m.target)) i18nAttr(m.target, m.attributeName);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
+}
+$("o-lang").value = langPref;
+$("o-lang").addEventListener("change", (e) => {
+  try { localStorage.setItem(LANG_KEY, e.target.value); } catch {}
+  if (ready) snack(t("Langue changée : rechargez la page pour l'appliquer."), t("Recharger"), () => location.reload());
+  else location.reload();
+});
 const els = { model: $("model"), hw: $("hw"), engine: $("engine"), dtype: $("dtype"), load: $("load"), send: $("send"), input: $("input"),
   chat: $("chat"), main: $("main"), status: $("status"), stext: $("stext"), bar: $("bar"), caps: $("caps"),
   think: $("think"), maxtok: $("maxtok"), temp: $("temp"), imgbtn: $("imgbtn"), imgfile: $("imgfile"),
@@ -1416,7 +1724,8 @@ function mobileVisionOk() { return true; }
 let fallbackTried = false, litertErr = "";
 function startLoad(cfg) {
   worker?.terminate();
-  const src = $("worker-src").textContent;
+  // ?fake=1 : moteur factice pour les tests automatisés (aucun téléchargement).
+  const src = $(new URLSearchParams(location.search).has("fake") ? "fake-worker-src" : "worker-src").textContent;
   // Worker classique (pas « module ») : le chargeur WASM de LiteRT-LM utilise importScripts().
   worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
   worker.onmessage = onWorker;
@@ -1474,7 +1783,7 @@ els.load.onclick = async () => {
   const cfg = resolveConfig();
   if (!cfg) { setStatus("Aucune combinaison moteur / matériel disponible sur cet appareil.", "error"); return; }
   await updateStore();
-  if (!isCached(cfg)) {
+  if (!isCached(cfg) && !new URLSearchParams(location.search).has("fake")) {
     const need = downloadSize(cfg), free = storeInfo.quota - storeInfo.usage;
     if (storeInfo.quota && need > free * 0.95) {
       setStatus(`Place insuffisante pour télécharger ${MODELS[cfg.model].name} (~${fmtG(need)}, ~${fmtG(Math.max(0, free))} disponibles). Supprimez un modèle via « Gérer le cache » ou libérez de l'espace sur l'appareil.`, "error");
@@ -1532,8 +1841,15 @@ function onWorker({ data: m }) {
       setTimeout(renderChips, 0);
       if (m.ctxUsed) { ctxUsed = m.ctxUsed; ctxExact = true; } if (m.ctx) ctxMax = m.ctx;
       setTimeout(updateCtx, 0);
+      const doneEl = botEl;
       busy = false; botEl = null; setStatus(`Prêt · ${els.load.dataset.cfg}`, "ready"); refresh();
-      convAddBot(answer, parse(m.text).thinking, botMetaLast); break;
+      const idx = convAddBot(answer, parse(m.text).thinking, botMetaLast);
+      if (doneEl) {
+        els.chat.querySelectorAll('.actions [data-act="regen"]').forEach((b) => b.remove());
+        addBotActions(doneEl, idx, true);
+        if ($("o-tts").checked && answer) speak(answer, doneEl.querySelector('[data-act="speak"]'));
+      }
+      break;
     }
     case "error":
       jlog("error", m.text + (m.stack ? "\n" + m.stack : ""));
@@ -1625,22 +1941,61 @@ function parse(raw) {
 }
 
 // Rendu Markdown minimal et sûr (le texte est échappé avant toute mise en forme).
+// Gère titres, listes, citations, tableaux, blocs de code (avec bouton « Copier ») et formules ($…$, $$…$$, \(…\), \[…\]).
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const mathSpan = (tex, display) => `<span class="math${display ? " math-d" : ""}" data-tex="${esc(tex.trim())}">${esc(display ? tex.trim() : "$" + tex + "$")}</span>`;
 function md(src) {
-  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const inline = (t) => esc(t)
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>")
-    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  // Hors code : on met les formules de côté (pour que * ou _ n'y soient pas interprétés), puis on met en forme.
+  const fmt = (t) => {
+    const maths = [];
+    t = t.replace(/\$\$(.+?)\$\$|\\\[(.+?)\\\]|\\\((.+?)\\\)|(?<![\\$\w])\$(?=[^\s$\d])((?:[^$\\\n]|\\.)+?)(?<=[^\s$\\])\$(?![\w$])/g,
+      (_, a, b, c, d) => { maths.push(a !== undefined || b !== undefined ? mathSpan(a ?? b, true) : mathSpan(c ?? d, false)); return "\u0000" + (maths.length - 1) + "\u0000"; });
+    return esc(t)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+      .replace(/~~([^~]+)~~/g, "<del>$1</del>")
+      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+      .replace(/\u0000(\d+)\u0000/g, (_, n) => maths[n]);
+  };
+  const inline = (t) => t.split(/(`[^`\n]+`)/).map((seg, k) => k % 2 ? "<code>" + esc(seg.slice(1, -1)) + "</code>" : fmt(seg)).join("");
   const out = []; let list = null, para = [];
   const flushP = () => { if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; } };
   const flushL = () => { if (list) { out.push(`<${list.t}>` + list.items.map((i) => "<li>" + inline(i) + "</li>").join("") + `</${list.t}>`); list = null; } };
+  // Tableau : ligne d'en-tête avec « | », suivie d'une ligne de séparation (---, :--, --:).
+  const cells = (l) => l.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+  const isSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l) && l.includes("-");
   const lines = src.replace(/\r/g, "").split("\n");
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    if (/^```/.test(l)) { flushP(); flushL(); const code = []; while (++i < lines.length && !/^```/.test(lines[i])) code.push(lines[i]); out.push("<pre><code>" + esc(code.join("\n")) + "</code></pre>"); continue; }
     let m;
-    if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { flushP(); flushL(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); continue; }
+    if ((m = l.match(/^\s*```\s*([\w#+.-]*)/))) {
+      flushP(); flushL();
+      const lang = m[1].toLowerCase(), code = [];
+      while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
+      out.push(`<div class="codeblock"><div class="codehead"><span>${esc(lang || "code")}</span><button class="copycode" title="${esc(t("Copier le code"))}"><span class="ms sm">content_copy</span><span>${esc(t("Copier"))}</span></button></div>` +
+        `<pre><code${lang ? ` class="language-${esc(lang)}"` : ""}>${esc(code.join("\n"))}</code></pre></div>`);
+      continue;
+    }
+    // Formule sur plusieurs lignes : $$ … $$ ou \[ … \]
+    if ((m = l.match(/^\s*(\$\$|\\\[)(.*)$/)) && !m[2].includes(m[1] === "$$" ? "$$" : "\\]")) {
+      flushP(); flushL();
+      const close = m[1] === "$$" ? "$$" : "\\]", tex = [m[2]];
+      while (++i < lines.length && !lines[i].includes(close)) tex.push(lines[i]);
+      if (i < lines.length) tex.push(lines[i].slice(0, lines[i].indexOf(close)));
+      out.push(mathSpan(tex.join("\n"), true));
+      continue;
+    }
+    if (l.includes("|") && i + 1 < lines.length && isSep(lines[i + 1])) {
+      flushP(); flushL();
+      const head = cells(l), align = cells(lines[i + 1]).map((c) => (c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : ""));
+      const st = (k) => (align[k] ? ` style="text-align:${align[k]}"` : "");
+      const rows = []; i++;
+      while (i + 1 < lines.length && lines[i + 1].includes("|") && lines[i + 1].trim()) rows.push(cells(lines[++i]));
+      out.push(`<div class="tablewrap"><table><thead><tr>${head.map((c, k) => `<th${st(k)}>${inline(c)}</th>`).join("")}</tr></thead><tbody>` +
+        rows.map((r) => "<tr>" + head.map((_, k) => `<td${st(k)}>${inline(r[k] ?? "")}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>");
+      continue;
+    }
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { flushP(); flushL(); const n = Math.min(4, m[1].length); out.push(`<h${n}>${inline(m[2])}</h${n}>`); continue; }
     if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)) { flushP(); flushL(); out.push("<hr>"); continue; }
     if ((m = l.match(/^\s*[-*+]\s+(.*)$/))) { flushP(); if (!list || list.t !== "ul") { flushL(); list = { t: "ul", items: [] }; } list.items.push(m[1]); continue; }
     if ((m = l.match(/^\s*\d+[.)]\s+(.*)$/))) { flushP(); if (!list || list.t !== "ol") { flushL(); list = { t: "ol", items: [] }; } list.items.push(m[1]); continue; }
@@ -1651,6 +2006,37 @@ function md(src) {
   }
   flushP(); flushL();
   return out.join("");
+}
+// Coloration du code (highlight.js) et formules (KaTeX), chargées à la demande depuis jsDelivr.
+const HLJS_URL = "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js";
+const KATEX_URL = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/";
+const libs = {};
+function loadLib(key, js, css) {
+  return (libs[key] ||= new Promise((res, rej) => {
+    if (css) { const l = document.createElement("link"); l.rel = "stylesheet"; l.crossOrigin = "anonymous"; l.href = css; document.head.appendChild(l); }
+    const s = document.createElement("script"); s.src = js; s.crossOrigin = "anonymous";
+    s.onload = res; s.onerror = () => { delete libs[key]; rej(new Error("chargement de " + js)); };
+    document.head.appendChild(s);
+  }));
+}
+// final : réponse terminée (on peut alors deviner le langage d'un bloc sans indication, plus coûteux).
+function enhance(el, final = true) {
+  const maths = [...el.querySelectorAll(".math:not([data-ok])")];
+  if (maths.length) {
+    const run = () => { for (const m of maths) if (m.isConnected) try { katex.render(m.dataset.tex, m, { displayMode: m.classList.contains("math-d"), throwOnError: false, output: "html" }); m.dataset.ok = "1"; } catch {} };
+    if (window.katex) run(); else loadLib("katex", KATEX_URL + "katex.min.js", KATEX_URL + "katex.min.css").then(run).catch((e) => jlog("info", "KaTeX : " + e.message));
+  }
+  const codes = [...el.querySelectorAll("pre code:not([data-ok])")].filter((c) => final || /language-/.test(c.className));
+  if (codes.length) {
+    const run = () => {
+      for (const c of codes) {
+        if (!c.isConnected) continue;
+        const lang = (c.className.match(/language-([\w#+.-]+)/) || [])[1], txt = c.textContent;
+        try { c.innerHTML = lang && hljs.getLanguage(lang) ? hljs.highlight(txt, { language: lang, ignoreIllegals: true }).value : txt.length < 20000 ? hljs.highlightAuto(txt).value : esc(txt); c.dataset.ok = "1"; } catch {}
+      }
+    };
+    if (window.hljs) run(); else loadLib("hljs", HLJS_URL).then(run).catch((e) => jlog("info", "highlight.js : " + e.message));
+  }
 }
 function setMeta(el, meta) {
   el.replaceChildren(); el.title = meta || "";
@@ -1663,20 +2049,61 @@ function addMsg(cls) {
   const d = document.createElement("div"); d.className = "msg " + cls;
   els.chat.appendChild(d); return d;
 }
-function scroll() { els.main.scrollTop = els.main.scrollHeight; }
+// Défilement : on suit la réponse tant que l'utilisateur est en bas ; s'il remonte, on le laisse lire.
+let stick = true;
+const tobottom = document.getElementById("tobottom");
+function atBottom(px = 40) { const m = els.main; return m.scrollHeight - m.scrollTop - m.clientHeight < px; }
+function updateToBottom() { tobottom.hidden = stick || atBottom(); }
+let lastTop = 0, lastH = 0, hold = false;
+function scroll(force) {
+  const m = els.main;
+  // L'utilisateur a remonté depuis notre dernier défilement mais l'événement « scroll » n'est pas encore
+  // arrivé (il est asynchrone) : on le voit ici, sinon le jeton suivant le ramènerait en bas.
+  if (!force && m.scrollTop < lastTop - 0.5 && m.scrollHeight >= lastH) stick = false;
+  if (force) stick = true;
+  // Doigt posé ou barre de défilement tenue : on ne bouge rien sous la main de l'utilisateur.
+  if (stick && (force || !hold)) m.scrollTop = m.scrollHeight;
+  lastTop = els.main.scrollTop; lastH = els.main.scrollHeight;
+  updateToBottom();
+}
+// Tout mouvement vers le haut décroche (même de quelques pixels, sinon la page fait le yo-yo) ;
+// on ne raccroche qu'en revenant tout en bas. Un contenu qui rétrécit (réflexion repliée) n'est pas un geste.
+els.main.addEventListener("scroll", () => {
+  const m = els.main;
+  if (m.scrollTop < lastTop - 0.5 && m.scrollHeight >= lastH) stick = false;
+  else if (atBottom(4)) stick = true;
+  lastTop = m.scrollTop; lastH = m.scrollHeight;
+  updateToBottom();
+}, { passive: true });
+// Remonter (molette, doigt, clavier) décroche immédiatement, même avant le prochain jeton.
+els.main.addEventListener("wheel", (e) => { if (e.deltaY < 0) { stick = false; updateToBottom(); } }, { passive: true });
+let touchY = 0;
+els.main.addEventListener("touchstart", (e) => { hold = true; touchY = e.touches[0].clientY; }, { passive: true });
+els.main.addEventListener("touchmove", (e) => { if (e.touches[0].clientY > touchY) { stick = false; updateToBottom(); } touchY = e.touches[0].clientY; }, { passive: true });
+const release = () => { if (hold) { hold = false; scroll(); } };
+els.main.addEventListener("touchend", (e) => { if (!e.touches.length) release(); }, { passive: true });
+els.main.addEventListener("touchcancel", release, { passive: true });
+// Clic sur la barre de défilement (la cible est alors <main> lui-même).
+els.main.addEventListener("mousedown", (e) => { if (e.target === els.main) hold = true; });
+window.addEventListener("mouseup", release);
+els.main.addEventListener("keydown", (e) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) stick = false; });
+// Saut direct : un défilement animé émettrait des positions intermédiaires qui décrocheraient le suivi.
+tobottom.querySelector("button").onclick = () => scroll(true);
 
 function renderBot(raw, meta, done) {
   if (!botEl) return;
   const { thinking, answer, thinkingOpen } = parse(raw);
   let det = botEl.querySelector("details");
   if (thinking) {
-    if (!det) { det = document.createElement("details"); det.className = "think"; det.innerHTML = "<summary></summary><div></div>"; det.open = true; botEl.prepend(det); }
-    det.querySelector("summary").textContent = thinkingOpen ? "Réflexion en cours…" : "Réflexion";
+    if (!det) { det = document.createElement("details"); det.className = "think"; det.innerHTML = "<summary></summary><div data-noi18n></div>"; det.open = true; botEl.prepend(det); }
+    det.querySelector("summary").textContent = t(thinkingOpen ? "Réflexion en cours…" : "Réflexion");
     det.querySelector("div").textContent = thinking;
     if (!thinkingOpen && det.dataset.closed !== "1") { det.open = false; det.dataset.closed = "1"; }
   }
+  setTray(thinkingOpen ? "Réflexion…" : answer ? "Rédaction de la réponse…" : "Préparation…", thinkingOpen ? "psychology" : "edit_note");
   const body = botEl.querySelector(".body");
   body.innerHTML = answer ? md(answer) : "";
+  enhance(body, !!done);
   body.classList.toggle("cursor", !done && !thinkingOpen);
   setMeta(botEl.querySelector(".meta"), done ? meta : "");
   scroll();
@@ -1684,7 +2111,7 @@ function renderBot(raw, meta, done) {
 
 // ---------- Options (mémorisées sur l'appareil) ----------
 const OPT_KEY = "gemma4-options-v1";
-const optEls = { ctx: $("o-ctx"), topk: $("o-topk"), topp: $("o-topp"), comp: $("o-comp"), thr: $("o-thr"), sys: $("o-sys"),
+const optEls = { tts: $("o-tts"), ctx: $("o-ctx"), topk: $("o-topk"), topp: $("o-topp"), comp: $("o-comp"), thr: $("o-thr"), sys: $("o-sys"),
   maxtok: els.maxtok, temp: els.temp, think: els.think, model: els.model, lite: $("o-lite"), audio: $("o-audio"), vision: $("o-vision"), fallback: $("o-fallback"), wgsl: $("o-wgsl"), unsafe: $("o-unsafe") };
 function saveOpts() {
   const o = {}; for (const [k, e] of Object.entries(optEls)) o[k] = e.type === "checkbox" ? e.checked : e.value;
@@ -1717,7 +2144,7 @@ function updateCtx() {
   const fill = m.querySelector(".ctxfill"); fill.style.width = (100 * p).toFixed(1) + "%";
   fill.className = "ctxfill" + (used >= thr ? " high" : p > o.thr * 0.75 ? " mid" : "");
   m.querySelector(".ctxthr").style.left = (100 * o.thr).toFixed(1) + "%";
-  const fmt = (n) => n.toLocaleString("fr-FR");
+  const fmt = (n) => n.toLocaleString(LOCALE);
   const k = (n) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(n);
   $("ctxtext").textContent = `${ctxExact ? "" : "~"}${k(used)} / ${k(ctxMax)}`;
   m.title = `Contexte : ${ctxExact ? "" : "~"}${fmt(used)} / ${fmt(ctxMax)} tokens · ${fmt(left)} restants · ` +
@@ -1730,16 +2157,16 @@ function compress(then) {
   if (busy || history.length < 2) return then?.();
   const keep = history.length >= 4 ? 2 : 0; // on garde le dernier échange tel quel
   const old = history.slice(0, history.length - keep), tail = history.slice(history.length - keep);
-  const transcript = old.map((h) => (h.role === "user" ? "Utilisateur : " : "Assistant : ") + h.content.map((c) => c.text || "").join(" ")).join("\n");
+  const transcript = old.map((h) => (h.role === "user" ? t("Utilisateur : ") : t("Assistant : ")) + h.content.map((c) => c.text || "").join(" ")).join("\n");
   const before = ctxExact ? ctxUsed : historyTokens();
   compressing = true; busy = true; refresh(); startPhase("Compression du contexte (résumé des anciens échanges)");
   pendingSend = then || null;
   worker.postMessage({ type: "summarize", transcript, maxTokens: 300 });
   compress._finish = (summary) => {
-    history = [{ role: "user", content: [{ type: "text", text: "Résumé de notre conversation jusqu'ici :\n" + summary }] },
-      { role: "assistant", content: [{ type: "text", text: "D'accord, je garde ce contexte en tête." }] }, ...tail];
+    history = [{ role: "user", content: [{ type: "text", text: t("Résumé de notre conversation jusqu'ici :") + "\n" + summary }] },
+      { role: "assistant", content: [{ type: "text", text: t("D'accord, je garde ce contexte en tête.") }] }, ...tail];
     ctxExact = false;
-    addSys(`Contexte compressé : ~${before.toLocaleString("fr-FR")} → ~${historyTokens().toLocaleString("fr-FR")} tokens (${old.length} messages résumés)`, true);
+    addSys(`Contexte compressé : ~${before.toLocaleString(LOCALE)} → ~${historyTokens().toLocaleString(LOCALE)} tokens (${old.length} messages résumés)`, true);
   };
 }
 $("compress").onclick = () => compress();
@@ -1747,31 +2174,76 @@ $("compress").onclick = () => compress();
 // ---------- Conversations (enregistrées sur l'appareil) ----------
 // Chaque conversation garde : les messages affichés (msgs) et l'historique envoyé au modèle (hist),
 // qui peut différer après une compression (résumé à la place des anciens échanges).
-const CONV_KEY = "gemma4-conversations-v1";
+const CONV_KEY = "gemma4-conversations-v1"; // ancien stockage (localStorage), migré vers IndexedDB
 let convs = [], curId = null, botMetaLast = "";
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-function convLoad() { try { convs = JSON.parse(localStorage.getItem(CONV_KEY)) || []; } catch { convs = []; } }
-function convSave() {
-  const c = cur();
-  if (c) { c.hist = history.map((h) => ({ role: h.role, text: h.content.map((x) => x.text || "").join(" ") })); c.updated = Date.now(); }
+// IndexedDB : plusieurs centaines de Mo possibles (localStorage plafonne à ~5 Mo) ; garde aussi l'audio et les documents.
+// Une conversation = un enregistrement (clé id) ; seule la conversation modifiée est réécrite.
+const DB_NAME = "pocket-brain", DB_STORE = "conversations";
+let useIdb = typeof indexedDB !== "undefined", dbPromise = null;
+function idb(mode, fn) {
+  dbPromise ||= new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(DB_STORE, { keyPath: "id" });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("base bloquée"));
+  });
+  return dbPromise.then((db) => new Promise((res, rej) => {
+    const tx = db.transaction(DB_STORE, mode), req = fn(tx.objectStore(DB_STORE));
+    tx.oncomplete = () => res(req?.result); tx.onerror = tx.onabort = () => rej(tx.error || new Error("transaction annulée"));
+  }));
+}
+async function convLoad() {
+  let legacy = null; try { legacy = JSON.parse(localStorage.getItem(CONV_KEY)); } catch {}
+  try {
+    if (!useIdb) throw new Error("IndexedDB absent");
+    convs = (await idb("readonly", (st) => st.getAll())) || [];
+    if (Array.isArray(legacy) && legacy.length) {
+      const have = new Set(convs.map((c) => c.id)), add = legacy.filter((c) => c?.id && !have.has(c.id));
+      await idb("readwrite", (st) => { for (const c of add) st.put(c); });
+      convs.push(...add);
+      localStorage.removeItem(CONV_KEY);
+      jlog("info", `${add.length} conversation(s) migrée(s) de localStorage vers IndexedDB`);
+    }
+  } catch (e) {
+    useIdb = false; jlog("error", "IndexedDB indisponible, repli sur localStorage : " + (e?.message || e));
+    convs = Array.isArray(legacy) ? legacy : [];
+  }
+}
+// Écrit une conversation (ou, sans IndexedDB, toutes dans localStorage).
+let storeWarned = false;
+function convPersist(c) {
+  if (!c) return;
+  if (useIdb) {
+    idb("readwrite", (st) => st.put(c)).catch((e) => {
+      jlog("error", "enregistrement : " + (e?.message || e));
+      if (!storeWarned) { storeWarned = true; snack(t("Enregistrement impossible : le stockage de l'appareil est peut-être plein.")); }
+    });
+    return;
+  }
+  const plain = () => JSON.stringify(convs, (k, v) => (v instanceof Blob ? undefined : v));
   for (let tries = 0; tries < 20; tries++) {
-    try { localStorage.setItem(CONV_KEY, JSON.stringify(convs)); break; }
+    try { localStorage.setItem(CONV_KEY, plain()); break; }
     catch { // stockage plein : on retire les aperçus d'images des plus anciennes conversations
       const victim = [...convs].reverse().find((x) => x.msgs.some((m) => m.img));
       if (!victim) break; victim.msgs.forEach((m) => delete m.img);
     }
   }
+}
+function convSave() {
+  const c = cur();
+  if (c) { c.hist = history.map((h) => ({ role: h.role, text: h.content.map((x) => x.text || "").join(" ") })); c.updated = Date.now(); }
+  convPersist(c);
   renderConvList();
 }
 const cur = () => convs.find((c) => c.id === curId);
 function convPush(m) {
   let c = cur();
-  if (!c) { c = { id: uid(), title: "", updated: Date.now(), msgs: [], hist: [] }; convs.unshift(c); curId = c.id; }
+  if (!c) { c = { id: uid(), title: "", updated: Date.now(), msgs: [], hist: [] }; convs.unshift(c); curId = c.id; try { localStorage.setItem("gemma4-current", c.id); } catch {} }
   c.msgs.push(m);
-  if (!c.title && m.role === "user") { c.title = (m.text || "Image").replace(/\s+/g, " ").slice(0, 48); $("convtitle").textContent = c.title; }
+  if (!c.title && m.role === "user") { c.title = (m.text || m.doc?.name || t("Image")).replace(/\s+/g, " ").slice(0, 48); $("convtitle").textContent = c.title; }
   convSave(); return m;
 }
-function convAddBot(text, thinking, meta) { convPush({ role: "assistant", text, thinking: thinking || undefined, meta }); }
+function convAddBot(text, thinking, meta) { convPush({ role: "assistant", text, thinking: thinking || undefined, meta }); return cur().msgs.length - 1; }
 async function thumbnail(file) {
   const bmp = await createImageBitmap(file), k = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
@@ -1781,36 +2253,40 @@ async function thumbnail(file) {
 function showEmpty() {
   const e = document.createElement("div"); e.id = "empty";
   e.innerHTML = `<div class="logo"><span class="ms">auto_awesome</span></div><h2>Bonjour</h2><p>${ready ? "Posez une question ou envoyez une photo." : "Gemma 4 tourne sur cet appareil. Rien n'en sort."}</p>` +
-    (ready ? `<div class="suggest"></div>` : `<button id="start" class="primary"><span class="ms">play_arrow</span>Démarrer</button>`);
+    (ready ? "" : `<button id="start" class="primary"><span class="ms">play_arrow</span>Démarrer</button>`);
   els.chat.appendChild(e);
   $("start")?.addEventListener("click", () => els.load.click());
-  const sg = e.querySelector(".suggest");
-  if (sg) for (const q of ["Explique-moi un concept simplement", "Aide-moi à écrire un message", "Idées de recettes rapides"]) {
-    const b = document.createElement("button"); b.textContent = q; b.onclick = () => { els.input.value = q; send(); }; sg.appendChild(b);
-  }
 }
 function renderChat() {
   els.chat.replaceChildren(); botEl = null;
   const c = cur();
-  $("convtitle").textContent = c?.title || "Nouvelle conversation";
+  $("convtitle").textContent = c?.title || t("Nouvelle conversation");
   if (!c || !c.msgs.length) { showEmpty(); return; }
-  for (const m of c.msgs) {
+  const lastBot = c.msgs.findLastIndex((m) => m.role === "assistant");
+  for (const [i, m] of c.msgs.entries()) {
     if (m.role === "sys") { const d = addMsg("sys"); d.append(icon("compress", "sm"), m.text); continue; }
     if (m.role === "user") {
       const d = addMsg("user");
       if (m.img) { const im = document.createElement("img"); im.src = m.img; d.appendChild(im); }
-      if (m.audioDur !== undefined) { const v = document.createElement("div"); v.className = "voice"; v.append(icon("graphic_eq", "sm"), `Message vocal (${m.audioDur} s)`); d.appendChild(v); }
-      d.appendChild(document.createTextNode(m.text || "")); continue;
+      if (m.audioDur !== undefined) {
+        const v = document.createElement("div"); v.className = "voice";
+        if (m.audio instanceof Blob) { const a = document.createElement("audio"); a.controls = true; a.preload = "none"; a.src = blobUrl(m.audio); v.append(icon("graphic_eq", "sm"), a); }
+        else v.append(icon("graphic_eq", "sm"), t(`Message vocal (${m.audioDur} s)`));
+        d.appendChild(v);
+      }
+      if (m.doc) d.appendChild(docPill(m.doc));
+      d.appendChild(userText(m.text)); addEditBtn(d, i); continue;
     }
-    const d = addMsg("bot"); d.innerHTML = '<div class="body"></div><div class="meta"></div>';
-    if (m.thinking) { const det = document.createElement("details"); det.className = "think"; det.innerHTML = "<summary>Réflexion</summary><div></div>"; det.querySelector("div").textContent = m.thinking; d.prepend(det); }
-    d.querySelector(".body").innerHTML = md(m.text || ""); setMeta(d.querySelector(".meta"), m.meta || "");
+    const d = addMsg("bot"); d.innerHTML = '<div class="body" data-noi18n></div><div class="meta"></div>';
+    if (m.thinking) { const det = document.createElement("details"); det.className = "think"; det.innerHTML = "<summary></summary><div data-noi18n></div>"; det.querySelector("summary").textContent = t("Réflexion"); det.querySelector("div").textContent = m.thinking; d.prepend(det); }
+    const body = d.querySelector(".body"); body.innerHTML = md(m.text || ""); enhance(body); setMeta(d.querySelector(".meta"), m.meta || "");
+    addBotActions(d, i, i === lastBot);
   }
-  scroll();
+  scroll(true);
 }
 function openConv(id) {
   if (busy) return;
-  curId = id; const c = cur();
+  curId = id; const c = cur(); stopSpeak();
   history = (c?.hist || []).map((h) => ({ role: h.role, content: [{ type: "text", text: h.text }] }));
   ctxUsed = 0; ctxExact = false; clearImage(); renderChat(); renderConvList(); updateCtx(); refresh(); closeSheets();
   try { localStorage.setItem("gemma4-current", id || ""); } catch {}
@@ -1828,24 +2304,63 @@ function primeHistory() {
 function newConv() { if (busy) return; curId = null; history = []; openConv(null); }
 function deleteConv(id) {
   if (busy) return;
-  convs = convs.filter((c) => c.id !== id); convSave();
+  convs = convs.filter((c) => c.id !== id);
+  if (useIdb) idb("readwrite", (st) => st.delete(id)).catch((e) => jlog("error", "suppression : " + e));
+  else convPersist(convs[0] || { msgs: [] });
+  renderConvList();
   if (id === curId) newConv();
+}
+function renameConv(c, title) {
+  title = title.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!title || title === c.title) return;
+  c.title = title; convPersist(c);
+  if (c.id === curId) $("convtitle").textContent = title;
+}
+// Recherche : titre, texte des messages et nom des documents, sans tenir compte des accents ni de la casse.
+let convQuery = "";
+const norm = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+$("convsearch").addEventListener("input", (e) => { convQuery = norm(e.target.value.trim()); renderConvList(); });
+function convMatch(c) {
+  if (!convQuery) return { ok: true };
+  if (norm(c.title).includes(convQuery)) return { ok: true };
+  for (const m of c.msgs) {
+    const txt = [m.text, m.doc?.name].filter(Boolean).join(" "), k = norm(txt).indexOf(convQuery);
+    // La normalisation NFD ne change pas la longueur des lettres de base latines : l'indice reste utilisable pour l'extrait.
+    if (k !== -1) { const flat = txt.replace(/\s+/g, " "), a = Math.max(0, k - 24); return { ok: true, snip: (a ? "…" : "") + flat.slice(a, a + 90) }; }
+  }
+  return { ok: false };
 }
 function renderConvList() {
   const l = $("convlist"); if (!l) return; l.replaceChildren();
-  if (!convs.length) { const p = document.createElement("div"); p.className = "hint"; p.textContent = "Aucune conversation pour l'instant."; l.appendChild(p); return; }
+  const hint = (txt) => { const p = document.createElement("div"); p.className = "hint"; p.textContent = t(txt); l.appendChild(p); };
+  if (!convs.length) return hint("Aucune conversation pour l'instant.");
+  let shown = 0;
   for (const c of [...convs].sort((a, b) => b.updated - a.updated)) {
+    const match = convMatch(c); if (!match.ok) continue; shown++;
     const row = document.createElement("div"); row.className = "conv" + (c.id === curId ? " cur" : "");
-    const t = document.createElement("div"); t.className = "t";
-    const title = document.createElement("div"); title.textContent = c.title || "Nouvelle conversation";
+    const tt = document.createElement("div"); tt.className = "t";
+    const title = document.createElement("div"); title.dataset.noi18n = ""; title.textContent = c.title || t("Nouvelle conversation");
     const sub = document.createElement("small");
-    sub.textContent = `${c.msgs.filter((m) => m.role !== "sys").length} messages · ${new Date(c.updated).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} ${new Date(c.updated).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
-    t.append(title, sub);
-    const del = document.createElement("button"); del.className = "icon"; del.append(icon("delete")); del.title = "Supprimer"; del.setAttribute("aria-label", "Supprimer la conversation");
+    if (match.snip) { sub.className = "snip"; sub.dataset.noi18n = ""; sub.textContent = match.snip; }
+    else sub.textContent = `${c.msgs.filter((m) => m.role !== "sys").length} messages · ${new Date(c.updated).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })} ${new Date(c.updated).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}`;
+    tt.append(title, sub);
+    const ren = document.createElement("button"); ren.className = "icon"; ren.append(icon("edit")); ren.title = t("Renommer"); ren.setAttribute("aria-label", t("Renommer la conversation"));
+    ren.onclick = (e) => {
+      e.stopPropagation();
+      const inp = document.createElement("input"); inp.value = c.title || ""; inp.setAttribute("aria-label", t("Renommer la conversation"));
+      title.replaceWith(inp); inp.focus(); inp.select();
+      let done = false;
+      const finish = (ok) => { if (done) return; done = true; if (ok) renameConv(c, inp.value); renderConvList(); };
+      inp.onclick = (ev) => ev.stopPropagation();
+      inp.onkeydown = (ev) => { if (ev.key === "Enter") finish(true); else if (ev.key === "Escape") { ev.stopPropagation(); finish(false); } };
+      inp.onblur = () => finish(true);
+    };
+    const del = document.createElement("button"); del.className = "icon"; del.append(icon("delete")); del.title = t("Supprimer"); del.setAttribute("aria-label", t("Supprimer la conversation"));
     del.onclick = (e) => { e.stopPropagation(); deleteConv(c.id); };
     row.onclick = () => openConv(c.id);
-    row.append(icon("chat_bubble"), t, del); l.appendChild(row);
+    row.append(icon("chat_bubble"), tt, ren, del); l.appendChild(row);
   }
+  if (!shown) hint("Aucun résultat.");
 }
 // Tiroirs
 function openSheet(id) { closeSheets(); $(id).classList.add("open"); $("scrim").hidden = false; if (id === "settings") { updateStore(); updateOptHint(); } }
@@ -1883,10 +2398,10 @@ async function setAudio(blob, name) {
     pendingAudio = { wav: r.wav, dur: r.dur, url: URL.createObjectURL(new Blob([r.wav], { type: "audio/wav" })) };
     const chip = $("audiochip"); chip.querySelector("audio").src = pendingAudio.url;
     chip.querySelector(".dur").textContent = `${r.dur.toFixed(0)} s${r.truncated ? " (coupé à 30 s)" : ""}`;
-    chip.style.display = "flex"; jlog("info", `audio prêt : ${name || "enregistrement"}, ${r.dur.toFixed(1)} s, ${(r.wav.length / 1024).toFixed(0)} Ko`);
+    chip.style.display = "flex"; updateSend(); jlog("info", `audio prêt : ${name || "enregistrement"}, ${r.dur.toFixed(1)} s, ${(r.wav.length / 1024).toFixed(0)} Ko`);
   } catch (e) { snack("Impossible de lire cet audio : " + (e.message || e)); jlog("error", "audio : " + e); }
 }
-function clearAudio() { if (pendingAudio?.url) URL.revokeObjectURL(pendingAudio.url); pendingAudio = null; $("audiochip").style.display = "none"; }
+function clearAudio() { if (pendingAudio?.url) URL.revokeObjectURL(pendingAudio.url); pendingAudio = null; $("audiochip").style.display = "none"; updateSend(); }
 $("audiodel").onclick = clearAudio;
 async function toggleRecord() {
   if (recorder) { recorder.stop(); return; }
@@ -1916,14 +2431,42 @@ $("o-audio").addEventListener("change", () => { if (ready) $("o-hint").textConte
 window.pocketBrainSetAudio = setAudio; // tests
 
 // ---------- Envoi ----------
-function send() {
-  if (recorder) { recorder.stop(); return; }
-  const text = els.input.value.trim();
-  if (!ready || busy || (!text && !pendingImage && !pendingAudio)) return;
+// Texte envoyé au modèle pour un message utilisateur (document joint compris).
+const IMG_Q = () => t("Décris cette image."), DOC_Q = () => t("Résume ce document.");
+function docBlock(doc) { return doc ? `${LANG === "fr" ? `Document « ${doc.name} » :` : `Document "${doc.name}":`}\n"""\n${doc.text}\n"""\n\n` : ""; }
+function userModelText(m, hasAudio = m.audioDur !== undefined) {
+  const q = m.text || (hasAudio ? AUDIO_Q() : m.doc ? DOC_Q() : IMG_Q());
+  return (hasAudio ? "[message vocal] " : "") + docBlock(m.doc) + q;
+}
+function userText(text) { const s = document.createElement("span"); s.className = "utext"; s.dataset.noi18n = ""; s.textContent = text || ""; return s; }
+function docPill(doc) {
+  const p = document.createElement("div"); p.className = "docpill";
+  const n = document.createElement("span"); n.dataset.noi18n = ""; n.textContent = doc.name;
+  p.append(icon("description", "sm"), n); p.title = `${doc.text.length.toLocaleString(LOCALE)} ${t("caractères")}`;
+  return p;
+}
+// edited : texte d'un message modifié et renvoyé (les pièces jointes du compositeur ne sont pas utilisées) ;
+// extra.doc : document du message d'origine, renvoyé avec lui.
+function send(edited, extra = {}) {
+  if (recorder && edited === undefined) { recorder.stop(); return; }
+  const text = (edited ?? els.input.value).trim();
+  const pendingImage = edited === undefined ? pendingImageCur() : null, pendingAudio = edited === undefined ? pendingAudioCur() : null;
+  let doc = edited === undefined ? pendingDoc : extra.doc || null;
+  if (!ready || busy || (!text && !pendingImage && !pendingAudio && !doc)) return;
   const o = opts();
+  // Document trop long pour le contexte restant : on le tronque (et on le signale).
+  if (doc) {
+    const used = ctxExact ? ctxUsed : historyTokens();
+    const room = ctxMax ? Math.max(256, ctxMax - used - Math.min(+els.maxtok.value || 1024, 1024) - estTok(text) - 128) : 6000;
+    const maxChars = Math.floor(room * 3.2);
+    if (doc.text.length > maxChars) {
+      snack(t(`Document tronqué : ${maxChars.toLocaleString(LOCALE)} caractères gardés sur ${doc.text.length.toLocaleString(LOCALE)} (contexte limité)`));
+      doc = { name: doc.name, text: doc.text.slice(0, maxChars), truncated: true };
+    }
+  }
   // Compression automatique si le prochain échange dépasserait le seuil.
-  const need = (ctxExact ? ctxUsed : historyTokens()) + estTok(text) + Math.min(+els.maxtok.value || 1024, 512);
-  if (o.comp && ctxMax && need > ctxMax * o.thr && history.length >= 2) return compress(() => send());
+  const need = (ctxExact ? ctxUsed : historyTokens()) + estTok(docBlock(doc) + text) + Math.min(+els.maxtok.value || 1024, 512);
+  if (o.comp && ctxMax && need > ctxMax * o.thr && history.length >= 2) return compress(() => send(edited, extra));
   const u = addMsg("user");
   const content = [];
   if (pendingImage) {
@@ -1934,26 +2477,249 @@ function send() {
     const v = document.createElement("div"); v.className = "voice"; const a = document.createElement("audio"); a.controls = true; a.src = blobUrl(new Blob([pendingAudio.wav], { type: "audio/wav" }));
     v.append(icon("graphic_eq", "sm"), a); u.appendChild(v);
   }
-  u.appendChild(document.createTextNode(text));
+  if (doc) u.appendChild(docPill(doc));
+  u.appendChild(userText(text));
+  const um = { role: "user", text, audioDur: pendingAudio ? Math.round(pendingAudio.dur) : undefined, doc: doc || undefined,
+    audio: pendingAudio && useIdb ? new Blob([pendingAudio.wav], { type: "audio/wav" }) : undefined };
   // Sans texte : on demande de répondre au contenu du message vocal (sinon le modèle se contente de le transcrire).
-  const defaultQ = pendingAudio && !text ? "Réponds à la question ou à la demande formulée dans cet audio." : "Décris cette image.";
-  content.push({ type: "text", text: text || defaultQ });
+  content.push({ type: "text", text: docBlock(doc) + (text || (pendingAudio ? AUDIO_Q() : doc ? DOC_Q() : IMG_Q())) });
   // Les images des tours précédents ne sont pas renvoyées : on ne garde que le texte.
   const msgs = history.map((h) => ({ role: h.role, content: h.content.filter((c) => c.type === "text") }));
   msgs.push({ role: "user", content });
-  history.push({ role: "user", content: [{ type: "text", text: (pendingAudio ? "[message vocal] " : "") + (text || defaultQ) }] });
-  const um = convPush({ role: "user", text, audioDur: pendingAudio ? Math.round(pendingAudio.dur) : undefined });
-  if (pendingImage) thumbnail(pendingImage).then((d) => { um.img = d; convSave(); }).catch(() => {});
+  history.push({ role: "user", content: [{ type: "text", text: userModelText(um, !!pendingAudio) }] });
+  convPush(um);
+  const conv = cur();
+  if (pendingImage) thumbnail(pendingImage).then((d) => { um.img = d; convPersist(conv); }).catch(() => {});
+  addEditBtn(u, conv.msgs.indexOf(um));
 
   botEl = addMsg("bot");
-  botEl.innerHTML = '<div class="body cursor"></div><div class="meta"></div>';
-  busy = true; refresh(); setStatus("Génération…");
+  botEl.innerHTML = '<div class="body cursor" data-noi18n></div><div class="meta"></div>';
+  setTray(els.think.checked ? "Réflexion…" : "Préparation…", "psychology");
+  busy = true; refresh(); setStatus(t("Génération…"));
   // Ne pas demander plus de tokens qu'il n'en reste dans le contexte.
-  const room = ctxMax ? Math.max(64, ctxMax - (ctxExact ? ctxUsed : historyTokens()) - estTok(text) - 16) : Infinity;
+  const room = ctxMax ? Math.max(64, ctxMax - (ctxExact ? ctxUsed : historyTokens()) - 16) : Infinity;
   const audioData = pendingAudio?.wav;
   worker.postMessage({ type: "generate", audio: audioData, messages: msgs, image: pendingImage, maxTokens: Math.min(+els.maxtok.value || 1024, room),
-    temperature: Math.max(0, +els.temp.value || 0), thinking: els.think.checked, system: o.system, topK: o.topK, topP: o.topP, convId: curId });
-  els.input.value = ""; autosize(); clearImage(); clearAudio(); scroll();
+    temperature: Math.max(0, +els.temp.value || 0), thinking: els.think.checked, system: o.system, topK: o.topK, topP: o.topP, convId: curId, reset: edited !== undefined });
+  if (edited === undefined) { els.input.value = ""; autosize(); clearImage(); clearAudio(); clearDoc(); }
+  updateSend();
+  scroll(true);
+}
+function pendingImageCur() { return pendingImage; }
+function pendingAudioCur() { return pendingAudio; }
+
+// ---------- Documents joints (PDF, texte, code) : le texte est extrait sur l'appareil et ajouté au message ----------
+let pendingDoc = null;
+const PDFJS_URL = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+const DOC_RE = /\.(pdf|txt|md|markdown|csv|tsv|json|xml|html?|css|m?js|tsx?|jsx|py|java|c|h|cpp|hpp|cs|go|rs|rb|php|swift|kt|sql|sh|ya?ml|toml|ini|log|tex|srt|vtt)$/i;
+const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
+const isDoc = (f) => isPdf(f) || /^text\//.test(f.type) || f.type === "application/json" || f.type === "application/xml" || DOC_RE.test(f.name || "");
+const isAudioFile = (f) => f.type.startsWith("audio/") || /\.(m4a|mp3|wav|ogg|opus|flac|aac|webm)$/i.test(f.name || "");
+async function pdfText(f) {
+  const pdfjs = await import(PDFJS_URL + "pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_URL + "pdf.worker.min.mjs";
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+  const pages = [];
+  try {
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const tc = await (await pdf.getPage(p)).getTextContent();
+      pages.push(tc.items.map((it) => (it.str || "") + (it.hasEOL ? "\n" : "")).join("").replace(/[ \t]+\n/g, "\n").trim());
+    }
+  } finally { pdf.destroy(); }
+  return pages.filter(Boolean).join("\n\n");
+}
+async function setDoc(f) {
+  const chip = $("docchip");
+  chip.querySelector("b").textContent = f.name || "document";
+  chip.querySelector("small").textContent = t("Lecture du document…");
+  chip.style.display = "flex"; pendingDoc = null; refreshSendable();
+  try {
+    let text = isPdf(f) ? await pdfText(f) : await f.text();
+    text = text.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (!text) { clearDoc(); snack(t("Aucun texte trouvé dans ce document (PDF scanné ?).")); return; }
+    pendingDoc = { name: f.name || "document", text };
+    chip.querySelector("small").textContent = t(`${text.length.toLocaleString(LOCALE)} caractères · ~${estTok(text).toLocaleString(LOCALE)} tokens`);
+    jlog("info", `document prêt : ${f.name}, ${text.length} caractères`);
+  } catch (e) { clearDoc(); snack(t("Impossible de lire ce document : ") + (e.message || e)); jlog("error", "document : " + (e?.stack || e)); }
+  refreshSendable();
+}
+function clearDoc() { pendingDoc = null; $("docchip").style.display = "none"; updateSend(); }
+$("docdel").onclick = clearDoc;
+function refreshSendable() { updateSend(); }
+// Un fichier choisi, collé ou déposé : image, audio ou document.
+function takeFile(f) {
+  if (!f) return false;
+  if (isAudioFile(f)) setAudio(f, f.name);
+  else if (f.type.startsWith("image/")) setImage(f);
+  else if (isDoc(f)) setDoc(f);
+  else return false;
+  return true;
+}
+
+// ---------- Actions sous une réponse : copier, lire à voix haute, régénérer ----------
+function addBotActions(d, i, last) {
+  d.dataset.i = i;
+  d.querySelector(".actions")?.remove();
+  const bar = document.createElement("div"); bar.className = "actions";
+  const mk = (act, ic, title) => { const b = document.createElement("button"); b.className = "icon"; b.dataset.act = act; b.title = t(title); b.setAttribute("aria-label", b.title); b.append(icon(ic, "sm")); bar.appendChild(b); };
+  mk("copy", "content_copy", "Copier la réponse");
+  mk("speak", "volume_up", "Lire à voix haute");
+  if (last) mk("regen", "refresh", "Régénérer");
+  d.appendChild(bar);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+}
+els.chat.addEventListener("click", async (e) => {
+  const cc = e.target.closest(".copycode");
+  if (cc) {
+    await copyText(cc.closest(".codeblock").querySelector("code").textContent);
+    const lab = cc.lastChild; lab.textContent = t("Copié ✓"); setTimeout(() => (lab.textContent = t("Copier")), 1500);
+    return;
+  }
+  const b = e.target.closest(".actions button"); if (!b) return;
+  const d = b.closest(".msg.bot"), i = +d.dataset.i, c = cur(), m = c?.msgs[i]; if (!m) return;
+  if (b.dataset.act === "copy") { await copyText(m.text || ""); snack(t("Réponse copiée")); }
+  else if (b.dataset.act === "speak") speak(m.text || "", b);
+  else if (b.dataset.act === "regen") regenerate(i);
+});
+// Régénérer : on renvoie le message utilisateur qui précède la réponse (avec son document éventuel).
+function regenerate(i) {
+  const c = cur(); if (!c) return;
+  let j = i - 1; while (j >= 0 && c.msgs[j].role !== "user") j--;
+  if (j < 0) return;
+  const m = c.msgs[j];
+  resendFrom(j, m.text || (m.audioDur !== undefined ? AUDIO_Q() : m.doc ? "" : IMG_Q()), { doc: m.doc });
+}
+
+// ---------- Lecture vocale (synthèse du navigateur, sur l'appareil) ----------
+let speakingBtn = null;
+function speechText(src) {
+  return src.replace(/```[\s\S]*?(```|$)/g, " ").replace(/\$\$[\s\S]*?\$\$/g, " ").replace(/`([^`]*)`/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*\|?\s*:?-{2,}.*$/gm, "").replace(/\|/g, ", ")
+    .replace(/^#+\s*/gm, "").replace(/[*_~>#]+/g, "").replace(/\n{2,}/g, ".\n").replace(/[ \t]+/g, " ").trim();
+}
+function guessLang(text) {
+  const w = (text.toLowerCase().match(/[a-zàâçéèêëîïôûùüÿœ']+/g) || []).slice(0, 300);
+  const fr = w.filter((x) => /^(le|la|les|des|une|est|et|pour|dans|que|qui|pas|vous|nous|avec|sur|ce|cette|du|au|aux|sont|à|été|ça|très|mais|ou)$/.test(x)).length;
+  const en = w.filter((x) => /^(the|and|is|are|of|to|in|that|for|with|you|this|it|not|on|be|was|have|but|or|as)$/.test(x)).length;
+  return fr === en ? LANG : fr > en ? "fr" : "en";
+}
+function stopSpeak() {
+  try { speechSynthesis.cancel(); } catch {}
+  if (speakingBtn) { speakingBtn.classList.remove("on"); speakingBtn.replaceChildren(icon("volume_up", "sm")); speakingBtn.title = t("Lire à voix haute"); }
+  speakingBtn = null;
+}
+function speak(text, btn) {
+  if (!("speechSynthesis" in window)) return snack(t("Lecture vocale indisponible dans ce navigateur."));
+  const again = speakingBtn && speakingBtn === btn;
+  stopSpeak(); if (again) return;
+  const lang = guessLang(text), voices = speechSynthesis.getVoices().filter((v) => v.lang?.toLowerCase().startsWith(lang));
+  const voice = voices.find((v) => v.localService && /premium|enhanced|natural|neural/i.test(v.name)) || voices.find((v) => v.localService) || voices[0];
+  // Morceaux courts (≤ ~220 caractères) : Chrome coupe les énoncés longs au bout de ~15 s.
+  const parts = speechText(text).match(/[^.!?…\n]{1,220}(?:[.!?…]+|\n|$)|[^\s]{220}/g)?.map((x) => x.trim()).filter(Boolean) || [];
+  if (!parts.length) return;
+  speakingBtn = btn || null;
+  if (btn) { btn.classList.add("on"); btn.replaceChildren(icon("stop", "sm")); btn.title = t("Arrêter la lecture"); }
+  parts.forEach((p, k) => {
+    const u = new SpeechSynthesisUtterance(p); u.lang = lang === "fr" ? "fr-FR" : "en-US"; if (voice) u.voice = voice;
+    if (k === parts.length - 1) u.onend = () => { if (speakingBtn === btn) stopSpeak(); };
+    u.onerror = (ev) => { if (ev.error !== "interrupted" && ev.error !== "canceled") jlog("error", "synthèse vocale : " + ev.error); if (speakingBtn === btn) stopSpeak(); };
+    speechSynthesis.speak(u);
+  });
+}
+try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.("voiceschanged", () => {}); } catch {}
+
+// ---------- Assistants prédéfinis (remplissent le prompt système) ----------
+let syncPreset = () => {}, presetMark = () => {};
+const PRESETS = {
+  fr: [
+    ["general", "Généraliste", ""],
+    ["concise", "Concis", "Réponds de façon brève et directe, en trois phrases au maximum, sans introduction ni conclusion."],
+    ["translate", "Traducteur", "Tu es un traducteur professionnel. Traduis fidèlement le texte de l'utilisateur : en anglais s'il est en français, sinon en français. Garde le ton et la mise en forme, et réponds uniquement par la traduction."],
+    ["proof", "Correcteur", "Tu es un correcteur. Corrige l'orthographe, la grammaire et la ponctuation du texte de l'utilisateur sans changer son sens ni son style. Donne d'abord le texte corrigé, puis la liste courte des corrections importantes."],
+    ["code", "Aide au code", "Tu es un développeur expérimenté. Réponds avec du code correct et complet dans des blocs ```langage, puis explique brièvement les points importants. Signale les bugs, les failles de sécurité et les cas limites."],
+    ["summary", "Résumeur", "Tu résumes les textes et documents fournis : d'abord un résumé en trois phrases, puis les points clés sous forme de liste. Reste fidèle au texte et n'invente rien."],
+    ["teacher", "Professeur patient", "Tu es un professeur patient. Explique simplement, étape par étape, avec un exemple concret. Termine par une petite question pour vérifier la compréhension."],
+    ["ideas", "Brainstorming", "Tu aides à trouver des idées. Propose huit idées variées et originales sous forme de liste, chacune en une phrase, puis indique les deux plus prometteuses et pourquoi."],
+  ],
+  en: [
+    ["general", "General", ""],
+    ["concise", "Concise", "Answer briefly and directly, in three sentences at most, with no introduction or conclusion."],
+    ["translate", "Translator", "You are a professional translator. Faithfully translate the user's text: into French if it is in English, otherwise into English. Keep the tone and formatting, and reply with the translation only."],
+    ["proof", "Proofreader", "You are a proofreader. Fix the spelling, grammar and punctuation of the user's text without changing its meaning or style. Give the corrected text first, then a short list of the important fixes."],
+    ["code", "Coding helper", "You are an experienced developer. Answer with correct, complete code in ```language blocks, then briefly explain the important points. Point out bugs, security issues and edge cases."],
+    ["summary", "Summarizer", "You summarize the texts and documents provided: first a three-sentence summary, then the key points as a list. Stay faithful to the text and don't make anything up."],
+    ["teacher", "Patient teacher", "You are a patient teacher. Explain simply, step by step, with a concrete example. End with a short question to check understanding."],
+    ["ideas", "Brainstorming", "You help come up with ideas. Suggest eight varied, original ideas as a list, one sentence each, then say which two are most promising and why."],
+  ],
+}[LANG];
+{
+  const sel = $("o-preset");
+  const custom = document.createElement("option"); custom.value = "custom"; custom.textContent = t("Personnalisé"); sel.appendChild(custom);
+  for (const [id, name] of PRESETS) { const o = document.createElement("option"); o.value = id; o.textContent = name; sel.appendChild(o); }
+  sel.addEventListener("change", () => {
+    const p = PRESETS.find(([id]) => id === sel.value); if (!p) return;
+    $("o-sys").value = p[2]; $("o-sys").dispatchEvent(new Event("change"));
+  });
+  // Le menu suit le prompt système (un prompt modifié à la main = « Personnalisé »).
+  const sync = () => { const v = $("o-sys").value.trim(), p = PRESETS.find(([, , txt]) => txt === v); sel.value = p ? p[0] : "custom"; };
+  $("o-sys").addEventListener("input", sync); $("o-sys").addEventListener("change", sync);
+  syncPreset = sync;
+}
+
+// ---------- Modifier un message et le renvoyer ----------
+const AUDIO_Q = () => t("Réponds à la question ou à la demande formulée dans cet audio.");
+function addEditBtn(d, i) {
+  d.dataset.i = i;
+  const b = document.createElement("button"); b.className = "icon editbtn"; b.title = t("Modifier et renvoyer"); b.setAttribute("aria-label", b.title);
+  b.appendChild(icon("edit", "sm")); d.appendChild(b);
+}
+els.chat.addEventListener("click", (e) => {
+  const d = e.target.closest(".editbtn")?.closest(".msg.user"); if (!d) return;
+  if (busy) return snack(t("Attendez la fin de la réponse pour modifier un message."));
+  startEdit(d);
+});
+function startEdit(d) {
+  const i = +d.dataset.i, m = cur()?.msgs[i]; if (!m) return;
+  els.chat.querySelector(".msg.user.editing")?._cancel?.();
+  const old = [...d.childNodes];
+  const ta = document.createElement("textarea"); ta.value = m.text || ""; ta.rows = 1; ta.setAttribute("aria-label", t("Message modifié"));
+  const bar = document.createElement("div"); bar.className = "editbar";
+  if (m.img || m.audioDur !== undefined) { const h = document.createElement("span"); h.className = "hint"; h.textContent = t("La pièce jointe ne sera pas renvoyée."); bar.appendChild(h); }
+  const cancel = document.createElement("button"); cancel.textContent = t("Annuler");
+  const ok = document.createElement("button"); ok.className = "primary"; ok.textContent = t("Envoyer");
+  bar.append(cancel, ok);
+  d.classList.add("editing"); d.replaceChildren(...(m.doc ? [docPill(m.doc)] : []), ta, bar);
+  const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; ok.disabled = !ta.value.trim() && !m.doc; };
+  fit(); ta.oninput = fit; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  d._cancel = () => { d.classList.remove("editing"); d.replaceChildren(...old); d._cancel = null; };
+  cancel.onclick = d._cancel;
+  ok.onclick = () => resendFrom(i, ta.value, { doc: m.doc });
+  ta.onkeydown = (e) => {
+    if (e.key === "Escape") d._cancel();
+    else if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ok.click(); }
+  };
+}
+// Coupe la conversation juste avant le message i, reconstruit l'historique du modèle à partir des
+// messages affichés (un éventuel résumé de compression ne vaut plus), puis renvoie le texte modifié.
+function resendFrom(i, text, extra = {}) {
+  text = text.trim(); const c = cur();
+  if ((!text && !extra.doc) || !c) return;
+  if (!ready || busy) return snack(t(ready ? "Attendez la fin de la réponse." : "Démarrez le modèle pour renvoyer le message."));
+  stopSpeak();
+  c.msgs = c.msgs.slice(0, i).filter((m) => m.role !== "sys");
+  if (!c.msgs.length) c.title = "";
+  history = [];
+  for (const [k, m] of c.msgs.entries()) {
+    // Un message resté sans réponse (erreur, arrêt) n'est pas envoyé au modèle, comme lors de l'envoi.
+    if (m.role === "user" && c.msgs[k + 1]?.role !== "assistant") continue;
+    history.push({ role: m.role, content: [{ type: "text", text: m.role === "user" ? userModelText(m) : m.text || "" }] });
+  }
+  ctxUsed = 0; ctxExact = false;
+  convSave(); renderChat(); updateCtx();
+  send(text, extra);
 }
 
 els.send.onclick = () => (busy && ready ? worker.postMessage({ type: "stop" }) : send());
@@ -1963,33 +2729,79 @@ function autosize() { els.input.style.height = "auto"; els.input.style.height = 
 els.input.addEventListener("input", autosize);
 
 els.imgbtn.onclick = () => els.imgfile.click();
-els.imgfile.onchange = () => { const f = els.imgfile.files[0]; if (f) (f.type.startsWith("audio/") || /\.(m4a|mp3|wav|ogg|opus|flac|aac|webm)$/i.test(f.name) ? setAudio(f, f.name) : setImage(f)); els.imgfile.value = ""; };
-els.input.addEventListener("paste", (e) => { const f = [...e.clipboardData.files].find((f) => f.type.startsWith("image/")); if (f) { e.preventDefault(); setImage(f); } });
+els.imgfile.onchange = () => { const f = els.imgfile.files[0]; if (f) takeFile(f); els.imgfile.value = ""; };
+els.input.addEventListener("paste", (e) => { const f = [...e.clipboardData.files].find((f) => f.type.startsWith("image/") || isDoc(f)); if (f) { e.preventDefault(); takeFile(f); } });
 // Les URL blob: des aperçus sont libérées dès qu'elles ne servent plus.
 const objectUrls = [];
 function blobUrl(f) { const u = URL.createObjectURL(f); objectUrls.push(u); return u; }
 function freeObjectUrls() { while (objectUrls.length) URL.revokeObjectURL(objectUrls.pop()); }
-function setImage(f) { if (textOnly) return; pendingImage = f; const chip = els.imgchip.querySelector("img"); if (chip.src.startsWith("blob:")) URL.revokeObjectURL(chip.src); chip.src = URL.createObjectURL(f); els.imgchip.querySelector("span").textContent = f.name || "image collée"; els.imgchip.style.display = "flex"; }
-function clearImage() { pendingImage = null; els.imgchip.style.display = "none"; }
+function setImage(f) { if (textOnly) return snack(t(caps.mobile || caps.lite ? "Images désactivées sur mobile pour économiser la mémoire" : "Images indisponibles avec ce moteur (mode CPU : limite mémoire WASM de 4 Go)")); pendingImage = f; const chip = els.imgchip.querySelector("img"); if (chip.src.startsWith("blob:")) URL.revokeObjectURL(chip.src); chip.src = URL.createObjectURL(f); els.imgchip.querySelector("span").textContent = f.name || "image collée"; els.imgchip.style.display = "flex"; updateSend(); }
+function clearImage() { pendingImage = null; els.imgchip.style.display = "none"; updateSend(); }
 els.imgdel.onclick = clearImage;
 // Glisser-déposer une image n'importe où sur la conversation.
-addEventListener("dragover", (e) => { if ([...e.dataTransfer.items].some((i) => /^(image|audio)\//.test(i.type))) { e.preventDefault(); document.body.classList.add("drag"); } });
+addEventListener("dragover", (e) => { if (ready && [...e.dataTransfer.items].some((i) => i.kind === "file")) { e.preventDefault(); document.body.classList.add("drag"); } });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drag"); });
-addEventListener("drop", (e) => { document.body.classList.remove("drag"); const f = [...e.dataTransfer.files].find((x) => /^(image|audio)\//.test(x.type)); if (f) { e.preventDefault(); f.type.startsWith("audio/") ? setAudio(f, f.name) : setImage(f); } });
+addEventListener("drop", (e) => { document.body.classList.remove("drag"); const f = [...e.dataTransfer.files][0]; if (f) { e.preventDefault(); takeFile(f); } });
+
+// ---------- Barre d'outils de la zone de saisie ----------
+function setTray(text, ic) { $("traytext").textContent = t(text); $("trayfoot").firstElementChild.textContent = ic; }
+// Le bouton Envoyer n'apparaît que s'il y a quelque chose à envoyer (ou pendant la génération, pour arrêter).
+function updateSend() { els.send.classList.toggle("show", (busy && ready) || !!(els.input.value.trim() || pendingImage || pendingAudio || pendingDoc)); }
+els.input.addEventListener("input", updateSend);
+// Interrupteurs « réflexion » et « lecture à voix haute » : reflètent les cases des réglages.
+for (const [btn, box] of [["thinkbtn", "think"], ["ttsbtn", "o-tts"]]) {
+  const b = $(btn), c = $(box), sync = () => b.setAttribute("aria-pressed", String(c.checked));
+  b.onclick = () => { c.checked = !c.checked; c.dispatchEvent(new Event("change")); sync(); };
+  c.addEventListener("change", sync); b._sync = sync;
+}
+// Menu « Assistant » (baguette) : choisit un assistant prédéfini.
+{
+  const btn = $("presetbtn"), menu = $("presetmenu"), sel = $("o-preset");
+  const ICONS = { custom: "tune", general: "auto_awesome", concise: "short_text", translate: "translate", proof: "spellcheck", code: "code", summary: "summarize", teacher: "school", ideas: "lightbulb" };
+  const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  const open = () => {
+    menu.replaceChildren(...[...sel.options].filter((o) => o.value !== "custom" || sel.value === "custom").map((o) => {
+      const b = document.createElement("button"); b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", String(o.value === sel.value));
+      b.append(icon(ICONS[o.value] || "auto_awesome"), o.textContent);
+      b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event("change")); close(); els.input.focus(); };
+      return b;
+    }));
+    menu.hidden = false; btn.setAttribute("aria-expanded", "true"); menu.querySelector('[aria-checked="true"]')?.focus();
+  };
+  btn.onclick = (e) => { e.stopPropagation(); menu.hidden ? open() : close(); };
+  addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) close(); });
+  menu.addEventListener("keydown", (e) => {
+    const items = [...menu.querySelectorAll("button")], k = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.stopPropagation(); close(); btn.focus(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(k + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus(); }
+  });
+  const mark = () => { btn.classList.toggle("on", !["general", "custom"].includes(sel.value) || (sel.value === "custom" && !!$("o-sys").value.trim())); btn.title = t("Assistant") + " · " + sel.selectedOptions[0]?.textContent; };
+  sel.addEventListener("change", mark); $("o-sys").addEventListener("input", mark); $("o-sys").addEventListener("change", mark);
+  presetMark = mark;
+}
+// Suggestions sous la zone de saisie (conversation vide).
+for (const [ic, cls, q, act] of [["psychology", "c1", "Explique-moi un concept simplement"], ["edit_note", "c2", "Aide-moi à écrire un message"], ["restaurant", "c3", "Idées de recettes rapides"], ["description", "c4", "Résumer un document", "file"]]) {
+  const b = document.createElement("button"); b.append(Object.assign(icon(ic), { className: "ms " + cls }), q);
+  b.onclick = () => { if (act === "file") return els.imgfile.click(); els.input.value = t(q); send(); };
+  $("suggest").appendChild(b);
+}
 
 function refresh() {
   const genRunning = busy && ready;
   els.input.disabled = !ready;
   const narrow = matchMedia("(max-width: 700px)").matches;
-  els.input.placeholder = ready ? "Message" : "Démarrez le modèle pour discuter";
+  els.input.placeholder = t(!ready ? "Démarrez le modèle pour discuter" : genRunning ? "Réponse en cours…" : "Écrivez un message, joignez une photo ou un document…");
   els.send.disabled = !ready;
+  $("tray").classList.toggle("busy", genRunning && !compressing);
+  $("suggest").hidden = !(ready && !busy && !cur()?.msgs.length);
+  updateSend();
   els.send.replaceChildren(icon(genRunning ? "stop" : "arrow_upward", genRunning ? "fill" : ""));
-  els.send.title = genRunning ? "Arrêter" : "Envoyer";
+  els.send.title = t(genRunning ? "Arrêter" : "Envoyer"); els.send.setAttribute("aria-label", els.send.title);
   els.load.disabled = busy;
-  els.imgbtn.disabled = !ready || (textOnly && !audioOk);
+  els.imgbtn.disabled = !ready;
   $("micbtn").disabled = !ready || !audioOk || (busy && !recorder);
   $("micbtn").title = audioOk ? "Enregistrer un message vocal" : "Audio indisponible : choisissez Gemma 4 E2B / E4B et activez « Audio » dans les réglages";
-  els.imgbtn.title = textOnly ? (caps.mobile || caps.lite ? "Images désactivées sur mobile pour économiser la mémoire" : "Images indisponibles avec ce moteur (mode CPU : limite mémoire WASM de 4 Go)") : "Photo ou image";
+  els.imgbtn.title = textOnly ? (caps.mobile || caps.lite ? "Images désactivées sur mobile pour économiser la mémoire" : "Images indisponibles avec ce moteur (mode CPU : limite mémoire WASM de 4 Go)") : "Photo, document ou fichier audio";
   $("start") && ($("start").disabled = busy);
   for (const k of ["model", "hw", "engine", "dtype"]) els[k].disabled = busy;
   if ($("compress")) $("compress").disabled = busy || history.length < 2;
@@ -2005,9 +2817,13 @@ addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
 
 loadOpts();
-convLoad();
-{ let last = null; try { last = localStorage.getItem("gemma4-current"); } catch {} openConv(convs.some((c) => c.id === last) ? last : null); }
+syncPreset(); presetMark(); $("thinkbtn")._sync(); $("ttsbtn")._sync();
 refresh();
+convLoad().then(() => {
+  let last = null; try { last = localStorage.getItem("gemma4-current"); } catch {}
+  if (!busy) openConv(convs.some((c) => c.id === last) ? last : null);
+  window.pocketBrainReady = true; // tests
+});
 detect().then(async () => {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(OPT_KEY))?.model; } catch {}
   if (!saved && (caps.os === "iOS" || caps.os === "iPadOS")) els.model.value = "Q06";
