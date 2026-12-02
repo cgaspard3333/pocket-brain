@@ -1144,16 +1144,20 @@ async function ttsLoad({ name }) {
       close: () => k.close(),
     };
   } else if (name === "pocket") {
-    const synth = await pocketLoad();
+    const stream = await pocketLoad();
     gpu = false; // ONNX Runtime Web sur CPU (WASM)
-    tts = { synth: (text) => synth(text), close() {} };
+    tts = { stream, close() {} };
   } else throw new Error("moteur de voix inconnu : " + name);
   // Chauffe : la première synthèse est nettement plus lente (compilation, allocations) ; on la fait ici, en
   // arrière-plan, plutôt que sur la première phrase lue.
-  try { await tts.synth("Bonjour.", { voice: "", speed: 1, lang: "fr" }); } catch {}
+  let rtf = 1;
+  const warm = async () => { const t = performance.now(); let d = 0; const o = { voice: "", speed: 1, lang: "fr" };
+    if (tts.stream) await tts.stream("Bonjour, je suis prête.", o, (x, r) => (d += x.length / r)); else { const r = await tts.synth("Bonjour, je suis prête.", o); d = r.samples.length / r.rate; }
+    return d ? (performance.now() - t) / 1000 / d : 1; };
+  try { await warm(); rtf = await warm(); } catch {}
   ttsName = name;
-  post({ type: "log", text: `voix ${name} prête en ${((performance.now() - t0) / 1000).toFixed(1)} s (${gpu ? "WebGPU" : "CPU"})` });
-  return {};
+  post({ type: "log", text: `voix ${name} prête en ${((performance.now() - t0) / 1000).toFixed(1)} s (${gpu ? "WebGPU" : "CPU"}), synthèse ${rtf.toFixed(2)}× la durée` });
+  return { rtf };
 }
 // Pocket TTS (Kyutai, ~100 M de paramètres) en français : export ONNX int8 de Vincweb (CC BY 4.0, voix
 // « Estelle » CC0), exécuté par ONNX Runtime Web sur CPU (WASM ; WebGPU est plus lent pour ce modèle pas à pas).
@@ -1204,7 +1208,8 @@ async function pocketLoad() {
     return { text, guess };
   };
   const std = Math.sqrt(M.temperature);
-  return async function synth(raw) {
+  // emit(audio, fréquence) est appelé pour chaque paquet décodé (6 images ≈ 0,5 s) pendant la génération.
+  return async function stream(raw, _opts, emit) {
     const t0 = performance.now(), { text, guess } = prepare(raw);
     const ids = tok.encode(text, { add_special_tokens: false });
     const emb = new Float32Array(ids.length * D);
@@ -1215,7 +1220,19 @@ async function pocketLoad() {
     const noText = T("float32", new Float32Array(0), [1, 0, D]), s0 = T("float32", new Float32Array([0]), [1, 1]), t1 = T("float32", new Float32Array([1]), [1, 1]);
     let latent = T("float32", new Float32Array(32).fill(NaN), [1, 1, 32]);
     const limit = Math.ceil((ids.length / M.tokens_per_second + M.gen_seconds_padding) * M.frame_rate), after = M.frames_after_eos ?? guess + 2;
-    const lat = []; let eos = null;
+    // Décodeur Mimi en streaming (son état passe d'un paquet au suivant).
+    const mf = {};
+    M.mimi_states.forEach((e, i) => { const n = e.shape.reduce((a, b) => a * b, 1);
+      mf["mimi_" + i] = e.dtype === "bool" ? T("bool", new Uint8Array(n).fill(e.key === "first" ? 1 : 0), e.shape)
+        : e.dtype === "int64" ? T("int64", new BigInt64Array(n), e.shape) : T("float32", new Float32Array(n), e.shape); });
+    const lat = []; let eos = null, done = 0, dur = 0;
+    const decode = async (upto) => {
+      if (upto <= done) return;
+      const blk = lat.slice(done, upto), data = new Float32Array(blk.length * 32); blk.forEach((x, k) => data.set(x, k * 32));
+      const o = await dec.run({ latent: T("float32", data, [1, blk.length, 32]), ...mf });
+      carry(mf, o, dec.outputNames); done = upto; dur += o.audio.data.length / M.sample_rate;
+      emit(o.audio.data, M.sample_rate);
+    };
     for (let step = 0; step < limit; step++) {
       r = await main.run({ sequence: latent, text_embeddings: noText, ...feeds });
       carry(feeds, r, main.outputNames);
@@ -1225,42 +1242,39 @@ async function pocketLoad() {
       const dir = (await flow.run({ c: r.conditioning, s: s0, t: t1, x: T("float32", x, [1, 32]) })).flow_dir.data;
       for (let j = 0; j < 32; j++) x[j] += dir[j];
       lat.push(x); latent = T("float32", x, [1, 1, 32]);
+      if (lat.length - done >= 6) await decode(lat.length);
     }
-    // Décodeur Mimi, par blocs de 12 images (~1 s), avec son état de streaming.
-    const mf = {};
-    M.mimi_states.forEach((e, i) => { const n = e.shape.reduce((a, b) => a * b, 1);
-      mf["mimi_" + i] = e.dtype === "bool" ? T("bool", new Uint8Array(n).fill(e.key === "first" ? 1 : 0), e.shape)
-        : e.dtype === "int64" ? T("int64", new BigInt64Array(n), e.shape) : T("float32", new Float32Array(n), e.shape); });
-    const parts = [];
-    for (let i = 0; i < lat.length; i += 12) {
-      const blk = lat.slice(i, i + 12), data = new Float32Array(blk.length * 32); blk.forEach((x, k) => data.set(x, k * 32));
-      const o = await dec.run({ latent: T("float32", data, [1, blk.length, 32]), ...mf });
-      parts.push(o.audio.data); carry(mf, o, dec.outputNames);
-    }
-    const audio = new Float32Array(parts.reduce((a, p) => a + p.length, 0)); let k = 0; for (const p of parts) { audio.set(p, k); k += p.length; }
-    const fade = Math.min(audio.length, M.sample_rate / 200); for (let i = 0; i < fade; i++) audio[i] *= i / fade;
-    const secs = (performance.now() - t0) / 1000, dur = audio.length / M.sample_rate;
+    await decode(lat.length);
+    const secs = (performance.now() - t0) / 1000;
     post({ type: "log", level: "voix", text: `pocket : ${ids.length} tokens, ${lat.length} images, fin ${eos ?? "non détectée"}, ${dur.toFixed(1)} s d'audio en ${secs.toFixed(1)} s (${ort.env.wasm.numThreads} threads)` });
-    return { samples: audio, rate: M.sample_rate };
   };
 }
-async function ttsSpeak({ text, voice, speed, lang }) {
+// Synthèse d'un morceau, envoyée par paquets (« tts-part ») dès qu'ils sont prêts. Silence coupé au début de la
+// parole et à la fin du morceau : on garde 30 ms avant et 120 ms après, soit une pause naturelle entre deux
+// phrases. Le dernier paquet est gardé un temps, pour pouvoir couper sa fin. Chaque paquet indique le temps
+// écoulé et l'audio produit depuis le début du morceau : le lecteur en déduit la vitesse de synthèse.
+async function ttsSpeak({ reqId, text, voice, speed, lang }) {
   if (!tts) throw new Error("voix non chargée");
-  const t0 = performance.now(), r = await tts.synth(text, { voice, speed, lang: lang === "en" ? "en" : "fr" });
-  // Silence coupé au début et à la fin (Pocket génère quelques images après la fin de la phrase) : on garde
-  // 30 ms avant et 120 ms après la parole, soit une pause naturelle entre deux phrases.
-  const x = r.samples, win = Math.max(1, Math.round(r.rate * 0.01)), thr = 0.01;
-  const loud = (i) => { for (let k = i, e = Math.min(x.length, i + win); k < e; k++) if (Math.abs(x[k]) > thr) return true; return false; };
-  let a = 0, b = x.length;
-  while (a < b && !loud(a)) a += win;
-  while (b > a && !loud(Math.max(0, b - win))) b -= win;
-  if (b <= a) { a = 0; b = x.length; }
-  a = Math.max(0, a - Math.round(r.rate * 0.03)); b = Math.min(x.length, b + Math.round(r.rate * 0.12));
-  const samples = new Float32Array(x.subarray(a, b)); // copie : on transfère un tampon qui n'appartient qu'à nous
-  post({ type: "log", level: "voix", text: `morceau : ${text.length} caractères → ${(samples.length / r.rate).toFixed(1)} s d'audio en ${((performance.now() - t0) / 1000).toFixed(1)} s` });
-  return { samples, rate: r.rate, synthS: (performance.now() - t0) / 1000 };
+  const t0 = performance.now(), opts = { voice, speed, lang: lang === "en" ? "en" : "fr" };
+  let rate = 24000, held = null, lead = true, gen = 0, sent = 0;
+  const thr = 0.01, loud = (x, i, win) => { for (let k = Math.max(0, i), e = Math.min(x.length, i + win); k < e; k++) if (Math.abs(x[k]) > thr) return true; return false; };
+  const send = (x, final) => {
+    const win = Math.max(1, Math.round(rate * 0.01)); let a = 0, b = x.length;
+    if (lead) { while (a < b && !loud(x, a, win)) a += win; if (a >= b && !final) return; a = Math.max(0, a - Math.round(rate * 0.03)); }
+    if (final) { while (b > a && !loud(x, b - win, win)) b -= win; b = Math.min(x.length, b + Math.round(rate * 0.12)); }
+    const out = new Float32Array(x.subarray(a, Math.max(a, b)));
+    if (lead) { const f = Math.min(out.length, Math.round(rate * 0.005)); for (let i = 0; i < f; i++) out[i] *= i / f; }
+    lead = false; sent += out.length / rate;
+    self.postMessage({ type: "tts-part", reqId, samples: out, rate, gen, elapsed: (performance.now() - t0) / 1000 }, [out.buffer]);
+  };
+  const emit = (x, r) => { rate = r; gen += x.length / r; if (held) send(held, false); held = new Float32Array(x); };
+  if (tts.stream) await tts.stream(text, opts, emit);
+  else { const r = await tts.synth(text, opts); emit(r.samples, r.rate); }
+  if (held) send(held, true);
+  const secs = (performance.now() - t0) / 1000;
+  post({ type: "log", level: "voix", text: `morceau : ${text.length} caractères → ${sent.toFixed(1)} s d'audio en ${secs.toFixed(1)} s` });
+  return { rtf: gen ? secs / gen : 1 };
 }
-
 self.addEventListener("error", (e) => post({ type: "log", level: "error", text: "worker : " + e.message }));
 self.addEventListener("unhandledrejection", (e) => post({ type: "log", level: "error", text: "worker (promesse) : " + String(e.reason?.stack || e.reason).slice(0, 1500) }));
 post({ type: "log", text: "worker démarré" });
@@ -2867,7 +2881,9 @@ const TTS_VOICES = {
   pocket: [["estelle", "Estelle"]],
 };
 const TTS_VOICE_KEY = "gemma4-tts-voices";
-const TTS = { worker: null, loaded: "", loading: null, ctx: null, session: 0, btn: null, nextT: 0, sources: [], pending: new Map(), reqId: 0 };
+// rtf : secondes de calcul par seconde d'audio, mesurée séparément pendant que le modèle génère (le processeur
+// est alors partagé : 2 à 4× plus lent sur téléphone) et au repos.
+const TTS = { rtf: { idle: 1, gen: 2.5 }, sPerChar: 0.05, worker: null, loaded: "", loading: null, ctx: null, session: 0, btn: null, nextT: 0, sources: [], pending: new Map(), reqId: 0 };
 const ttsEngine = () => $("o-tts-engine").value || "system";
 const ttsSpeed = () => Math.min(2, Math.max(0.5, +$("o-tts-speed").value || 1));
 
@@ -2915,6 +2931,7 @@ function ttsWorker() {
   const w = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
   w.onmessage = ({ data: m }) => {
     if (m.type === "log") { jlog(m.level || "voix", m.text); return; }
+    if (m.type === "tts-part") { TTS.pending.get(m.reqId)?.onPart?.(m); return; }
     if (m.type === "tts-progress") { ttsHint(m.phase === "init" ? t("Préparation de la voix…") : t(`Téléchargement de la voix : ${Math.round(100 * m.loaded / m.total)} % (${fmtGB(m.loaded)} / ${fmtGB(m.total)})`)); return; }
     const p = TTS.pending.get(m.reqId); if (!p) return;
     TTS.pending.delete(m.reqId);
@@ -2924,8 +2941,8 @@ function ttsWorker() {
   w.onerror = (e) => { const err = new Error(e.message || "worker de la voix arrêté"); for (const p of TTS.pending.values()) p.rej(err); TTS.pending.clear(); ttsRelease(); };
   return (TTS.worker = w);
 }
-function ttsCall(msg) {
-  return new Promise((res, rej) => { const reqId = ++TTS.reqId; TTS.pending.set(reqId, { res, rej }); ttsWorker().postMessage({ ...msg, reqId }); });
+function ttsCall(msg, onPart) {
+  return new Promise((res, rej) => { const reqId = ++TTS.reqId; TTS.pending.set(reqId, { res, rej, onPart }); ttsWorker().postMessage({ ...msg, reqId }); });
 }
 function ttsRelease() {
   try { TTS.worker?.terminate(); } catch {}
@@ -2940,7 +2957,7 @@ function ttsEnsure(name = ttsEngine()) {
   const q = new URLSearchParams(location.search);
   ttsHint(t("Chargement de la voix…"));
   const p = ttsCall({ type: "tts-load", name, mobile: !!caps.mobile, wgslFix: q.get("fix") || $("o-wgsl").value, threads: +q.get("ttsthreads") || 0 })
-    .then(() => { if (TTS.loading?.p === p) { TTS.loaded = name; TTS.loading = null; } ttsHint(); })
+    .then((r) => { if (TTS.loading?.p === p) { TTS.loaded = name; TTS.loading = null; const v = Math.min(4, r.rtf || 1); TTS.rtf = { idle: v, gen: 2.5 * v }; } ttsHint(); })
     .catch((e) => { if (TTS.loading?.p === p) TTS.loading = null; ttsHint(); throw e; });
   TTS.loading = { name, p };
   return p;
@@ -3030,25 +3047,40 @@ function streamSpeech(answer, final) {
 // Bouton « lire » d'une réponse dont la lecture a commencé pendant la génération.
 function attachSpeechButton(btn) { const q = TTS.q; if (!q || !btn || q.btn) return false; q.btn = btn; TTS.btn = btn; setSay(btn, q.st || "loading"); return true; }
 
+// Lecture d'un moteur neuronal : les paquets d'audio arrivent pendant la synthèse. Une phrase ne démarre que si
+// l'avance (audio prêt + reste du morceau en cours) suffit à la finir sans trou, d'après la vitesse de synthèse
+// mesurée (TTS.rtf : secondes de calcul par seconde d'audio) et la durée estimée de la phrase. Les blancs
+// éventuels tombent ainsi entre les phrases, pas au milieu des mots.
 async function speakNeural(q) {
   const ctx = audioCtx();
   await ttsEnsure(q.engine);
   const voice = $("o-tts-voice").value, speed = ttsSpeed();
-  // La synthèse du morceau suivant démarre dès qu'il est disponible, pendant la lecture du précédent.
-  const take = async () => { const c = await q.next(); if (c === undefined) return null; return ttsCall({ type: "tts-speak", text: c, voice, speed, lang: q.lang }); };
-  let next = take(); next.catch(() => {});
-  for (;;) {
-    const r = await next;
-    if (!r || q.sess !== TTS.session) break;
-    next = take(); next.catch(() => {});
-    const buf = ctx.createBuffer(1, r.samples.length, r.rate);
-    buf.copyToChannel(r.samples, 0);
+  const play = (p) => {
+    const buf = ctx.createBuffer(1, p.samples.length, p.rate); buf.copyToChannel(p.samples, 0);
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
     const at = Math.max(ctx.currentTime + 0.03, TTS.nextT);
-    // Morceau arrivé après la fin du précédent : blanc dû à la synthèse (noté pour le diagnostic).
     if (TTS.nextT && at > TTS.nextT + 0.05) jlog("voix", `blanc de ${(at - TTS.nextT).toFixed(2)} s (synthèse en retard)`);
     src.start(at); TTS.nextT = at + buf.duration; TTS.sources.push(src);
     q.state("playing");
+  };
+  for (let c = await q.next(); c !== undefined; c = await q.next()) {
+    if (q.sess !== TTS.session) return;
+    const est = TTS.sPerChar * c.length; let held = [], heldDur = 0, started = false, got = 0;
+    const flush = () => { held.forEach(play); held = []; heldDur = 0; started = true; };
+    const r = await ttsCall({ type: "tts-speak", text: c, voice, speed, lang: q.lang }, (m) => {
+      if (q.sess !== TTS.session) return;
+      const part = { samples: m.samples, rate: m.rate, dur: m.samples.length / m.rate }; got += part.dur;
+      const mode = busy && ready ? "gen" : "idle"; // le modèle de langage est-il en train d'écrire ?
+      if (m.gen > 1) TTS.rtf[mode] = 0.6 * TTS.rtf[mode] + 0.4 * (m.elapsed / m.gen);
+      if (started) return play(part);
+      held.push(part); heldDur += part.dur;
+      const rtf = TTS.rtf[mode], ahead = Math.max(0, TTS.nextT - ctx.currentTime) + heldDur;
+      if (ahead >= (rtf > 1 ? est * (1 - 1 / rtf) + 0.3 : 0)) flush();
+    });
+    if (q.sess !== TTS.session) return;
+    flush();
+    if (r?.rtf) { const mode = busy && ready ? "gen" : "idle"; TTS.rtf[mode] = 0.5 * TTS.rtf[mode] + 0.5 * r.rtf; }
+    if (got > 0.5) TTS.sPerChar = 0.7 * TTS.sPerChar + 0.3 * (got / c.length);
   }
   // Attend la fin du dernier morceau (ou un arrêt).
   await new Promise((res) => { const tick = () => (q.sess !== TTS.session || ctx.currentTime >= TTS.nextT - 0.02 ? res() : setTimeout(tick, 150)); tick(); });
