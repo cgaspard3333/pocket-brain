@@ -443,7 +443,8 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
       <div class="ctl">Synthèse vocale
         <select id="o-tts-engine">
           <option value="system">Voix du système (rien à télécharger)</option>
-          <option value="supertonic">Supertonic 2 (260 Mo, rapide)</option>
+          <option value="supertonic">Supertonic 2 (260 Mo, rapide sur PC)</option>
+          <option value="pocket">Pocket TTS · Kyutai (115 Mo, français)</option>
           <option value="kokoro">Kokoro (295 Mo · PC)</option>
         </select>
       </div>
@@ -493,7 +494,7 @@ details.risks b { color: var(--on-surface); font-weight: 500; }
           <li><b>CPU (WASM) avec Gemma 4 E4B</b> → dépasse la limite de 4 Go de WebAssembly. E2B fonctionne mais lentement (~1 tok/s).</li>
           <li><b>Correctif Qualcomm « Jamais » sur Adreno 6xx</b> → les réponses sortent vides.</li>
           <li><b>Contexte 16k ou 32k sur téléphone</b> → le cache du modèle grossit, risque de manque de mémoire.</li>
-          <li><b>Voix Supertonic ou Kokoro sur téléphone</b> → s'ajoute à la mémoire du modèle de langage (~0,3 à 0,5 Go) : avec Gemma 4 E2B, préférez la voix du système.</li>
+          <li><b>Voix Supertonic ou Kokoro sur téléphone</b> → s'ajoute à la mémoire du modèle de langage : avec Gemma 4 E2B sur un téléphone de 8 Go, Supertonic fait planter l'onglet ; Pocket TTS (Kyutai) ou la voix du système tiennent.</li>
           <li><b>NPU sous Linux</b> → ne plante pas, mais calcule sur le CPU (lent).</li>
         </ul>
         <div class="hint">Après un plantage, la page passe en mode économe et le signale ; vous pouvez l'annuler.</div>
@@ -1089,12 +1090,27 @@ async function ttsLoad({ name }) {
     const { pipeline } = await import(TJS_URL);
     let last = 0;
     const opt = (device) => ({ device, progress_callback: (p) => { if (p.status === "progress" && p.total > 5e6 && performance.now() - last > 250) { last = performance.now(); post({ type: "tts-progress", file: p.file, loaded: p.loaded, total: p.total }); } } });
+    // Téléphone : CPU (WASM). Sur GPU Adreno, Supertonic produit du bruit (audio 2,5× trop long, sans
+    // parole ; constaté sur OnePlus 8T, avec ou sans correctif WGSL). Le CPU reste ~2× plus rapide que la lecture.
+    if (self.MOBILE) gpu = false;
     let pipe;
     try { pipe = await pipeline("text-to-speech", ST_REPO, opt(gpu ? "webgpu" : "wasm")); }
     catch (e) {
       if (!gpu) throw e;
       post({ type: "log", text: "voix : WebGPU indisponible (" + String(e?.message || e).slice(0, 200) + "), passage sur CPU" });
       gpu = false; pipe = await pipeline("text-to-speech", ST_REPO, opt("wasm"));
+    }
+    // Contrôle sur GPU : « Bonjour. » doit durer environ une seconde, à un niveau normal. Sinon (calcul faux
+    // sur ce GPU), on repasse sur CPU plutôt que de jouer du bruit.
+    if (gpu) {
+      const embF1 = new Float32Array(await (await fetch(`https://huggingface.co/${ST_REPO}/resolve/main/voices/F1.bin`)).arrayBuffer());
+      const o = await pipe("<fr>Bonjour.</fr>", { speaker_embeddings: embF1, num_inference_steps: 5 });
+      const dur = o.audio.length / o.sampling_rate; let e = 0; for (const v of o.audio) e += v * v;
+      const rms = Math.sqrt(e / Math.max(1, o.audio.length));
+      if (!(dur > 0.3 && dur < 2.5 && rms < 0.09)) {
+        post({ type: "log", level: "gpu", text: `voix : sortie GPU aberrante (${dur.toFixed(1)} s, niveau ${rms.toFixed(2)}), passage sur CPU` });
+        await pipe.dispose?.(); gpu = false; pipe = await pipeline("text-to-speech", ST_REPO, opt("wasm"));
+      }
     }
     const voices = {};
     tts = {
@@ -1127,15 +1143,112 @@ async function ttsLoad({ name }) {
       },
       close: () => k.close(),
     };
+  } else if (name === "pocket") {
+    const synth = await pocketLoad();
+    gpu = false; // ONNX Runtime Web sur CPU (WASM)
+    tts = { synth: (text) => synth(text), close() {} };
   } else throw new Error("moteur de voix inconnu : " + name);
+  // Chauffe : la première synthèse est nettement plus lente (compilation, allocations) ; on la fait ici, en
+  // arrière-plan, plutôt que sur la première phrase lue.
+  try { await tts.synth("Bonjour.", { voice: "", speed: 1, lang: "fr" }); } catch {}
   ttsName = name;
   post({ type: "log", text: `voix ${name} prête en ${((performance.now() - t0) / 1000).toFixed(1)} s (${gpu ? "WebGPU" : "CPU"})` });
   return {};
+}
+// Pocket TTS (Kyutai, ~100 M de paramètres) en français : export ONNX int8 de Vincweb (CC BY 4.0, voix
+// « Estelle » CC0), exécuté par ONNX Runtime Web sur CPU (WASM ; WebGPU est plus lent pour ce modèle pas à pas).
+// Génération reprise de export/generate_onnx.py : état de la voix + texte en préremplissage, puis un latent
+// par image de 80 ms (tête « flow », bruit de température 0,3) jusqu'au signal de fin, puis décodeur Mimi.
+const ORT_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+const PT_URL = "https://huggingface.co/Vincweb/pocket-tts-french-onnx/resolve/main/";
+const PT_FILES = { "manifest.json": 5318, "tokenizer.json": 246403, "text_embeddings.f16": 8194048, "voices/estelle.f16": 3784704,
+  "flow_lm_main_int8.onnx": 76063417, "flow_lm_flow_int8.onnx": 9966003, "mimi_decoder_int8.onnx": 22688110 };
+// float16 → float32 (les fichiers de plongements et de voix sont en demi-précision).
+const F16 = (() => { const t = new Float32Array(65536); for (let h = 0; h < 65536; h++) { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
+  t[h] = e === 0 ? s * m * 2 ** -24 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15); } return t; })();
+const halfs = (u16, a = 0, b = u16.length) => { const o = new Float32Array(b - a); for (let i = a; i < b; i++) o[i - a] = F16[u16[i]]; return o; };
+function gauss(std) { let u = 0; while (!u) u = Math.random(); return std * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); }
+async function pocketLoad() {
+  const ort = await import(ORT_URL + "ort.wasm.min.mjs");
+  ort.env.wasm.wasmPaths = ORT_URL;
+  ort.env.wasm.numThreads = !self.crossOriginIsolated ? 1 : self.TTS_THREADS || Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 2));
+  const total = Object.values(PT_FILES).reduce((a, b) => a + b, 0); let done = 0;
+  const file = async (f) => { const b = await cachedBlob(PT_URL + f, PT_FILES[f], (l) => post({ type: "tts-progress", file: f, loaded: done + l, total })); done += PT_FILES[f]; return new Uint8Array(await b.arrayBuffer()); };
+  const json = async (f) => JSON.parse(new TextDecoder().decode(await file(f)));
+  const M = await json("manifest.json"), tokJson = await json("tokenizer.json");
+  const table = new Uint16Array((await file("text_embeddings.f16")).buffer), voice = new Uint16Array((await file("voices/estelle.f16")).buffer);
+  const opt = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
+  const main = await ort.InferenceSession.create(await file("flow_lm_main_int8.onnx"), opt);
+  const flow = await ort.InferenceSession.create(await file("flow_lm_flow_int8.onnx"), opt);
+  const dec = await ort.InferenceSession.create(await file("mimi_decoder_int8.onnx"), opt);
+  post({ type: "tts-progress", phase: "init" });
+  await importTjs();
+  const { PreTrainedTokenizer } = await import(TJS_URL);
+  const tok = new PreTrainedTokenizer(tokJson, {});
+  const T = (type, data, dims) => new ort.Tensor(type, data, dims);
+  const D = M.conditioning_dim, H = M.flow_layers[0].heads, HD = M.flow_layers[0].head_dim, V = M.voices[M.default_voice];
+  // État de la voix : cache clé/valeur [2, 1, n, 16, 64] par couche, à la suite dans le fichier.
+  const voiceFeeds = {}; let at = 0;
+  M.flow_layers.forEach((_, i) => { const n = V.offsets[i], len = 2 * n * H * HD;
+    voiceFeeds["cache_" + i] = T("float32", halfs(voice, at, at + len), [2, 1, n, H, HD]); voiceFeeds["offset_" + i] = T("int64", BigInt64Array.from([BigInt(n)]), [1]); at += len; });
+  const carry = (feeds, out, names) => { for (const n of names) if (n.startsWith("out_")) feeds[n.slice(4)] = out[n]; };
+  // Préparation du texte comme pocket_tts (prepare_text_prompt).
+  const prepare = (text) => {
+    text = text.trim().split("").map((c) => M.replace_characters[c] ?? c).join("").split(/\s+/).join(" ").replace(/([.!?…])\s*[,;:]/g, "$1");
+    if (M.remove_semicolons) text = text.replace(/;/g, ",");
+    const guess = text.split(/\s+/).length <= 4 ? 3 : 1;
+    const op = text.match(/^["'“‘(\[«]*/)[0].length;
+    if (op < text.length) text = text.slice(0, op) + text[op].toUpperCase() + text.slice(op + 1);
+    const core = text.replace(/["'”’)\]» ]+$/, ""), closers = text.slice(core.length).trim();
+    if (core && !".!?…".includes(core.at(-1))) text = ",;:-–—".includes(core.at(-1)) ? core.replace(/[,;:\-–— ]+$/, "") + "." + closers : text + ".";
+    return { text, guess };
+  };
+  const std = Math.sqrt(M.temperature);
+  return async function synth(raw) {
+    const t0 = performance.now(), { text, guess } = prepare(raw);
+    const ids = tok.encode(text, { add_special_tokens: false });
+    const emb = new Float32Array(ids.length * D);
+    ids.forEach((id, k) => { for (let j = 0; j < D; j++) emb[k * D + j] = F16[table[id * D + j]]; });
+    const feeds = { ...voiceFeeds };
+    let r = await main.run({ sequence: T("float32", new Float32Array(0), [1, 0, 32]), text_embeddings: T("float32", emb, [1, ids.length, D]), ...feeds });
+    carry(feeds, r, main.outputNames);
+    const noText = T("float32", new Float32Array(0), [1, 0, D]), s0 = T("float32", new Float32Array([0]), [1, 1]), t1 = T("float32", new Float32Array([1]), [1, 1]);
+    let latent = T("float32", new Float32Array(32).fill(NaN), [1, 1, 32]);
+    const limit = Math.ceil((ids.length / M.tokens_per_second + M.gen_seconds_padding) * M.frame_rate), after = M.frames_after_eos ?? guess + 2;
+    const lat = []; let eos = null;
+    for (let step = 0; step < limit; step++) {
+      r = await main.run({ sequence: latent, text_embeddings: noText, ...feeds });
+      carry(feeds, r, main.outputNames);
+      if (eos === null && step >= M.min_frames_before_eos && r.eos_logit.data[0] > M.eos_threshold) eos = step;
+      if (eos !== null && step >= eos + after) break;
+      const x = new Float32Array(32); for (let j = 0; j < 32; j++) x[j] = gauss(std);
+      const dir = (await flow.run({ c: r.conditioning, s: s0, t: t1, x: T("float32", x, [1, 32]) })).flow_dir.data;
+      for (let j = 0; j < 32; j++) x[j] += dir[j];
+      lat.push(x); latent = T("float32", x, [1, 1, 32]);
+    }
+    // Décodeur Mimi, par blocs de 12 images (~1 s), avec son état de streaming.
+    const mf = {};
+    M.mimi_states.forEach((e, i) => { const n = e.shape.reduce((a, b) => a * b, 1);
+      mf["mimi_" + i] = e.dtype === "bool" ? T("bool", new Uint8Array(n).fill(e.key === "first" ? 1 : 0), e.shape)
+        : e.dtype === "int64" ? T("int64", new BigInt64Array(n), e.shape) : T("float32", new Float32Array(n), e.shape); });
+    const parts = [];
+    for (let i = 0; i < lat.length; i += 12) {
+      const blk = lat.slice(i, i + 12), data = new Float32Array(blk.length * 32); blk.forEach((x, k) => data.set(x, k * 32));
+      const o = await dec.run({ latent: T("float32", data, [1, blk.length, 32]), ...mf });
+      parts.push(o.audio.data); carry(mf, o, dec.outputNames);
+    }
+    const audio = new Float32Array(parts.reduce((a, p) => a + p.length, 0)); let k = 0; for (const p of parts) { audio.set(p, k); k += p.length; }
+    const fade = Math.min(audio.length, M.sample_rate / 200); for (let i = 0; i < fade; i++) audio[i] *= i / fade;
+    const secs = (performance.now() - t0) / 1000, dur = audio.length / M.sample_rate;
+    post({ type: "log", level: "voix", text: `pocket : ${ids.length} tokens, ${lat.length} images, fin ${eos ?? "non détectée"}, ${dur.toFixed(1)} s d'audio en ${secs.toFixed(1)} s (${ort.env.wasm.numThreads} threads)` });
+    return { samples: audio, rate: M.sample_rate };
+  };
 }
 async function ttsSpeak({ text, voice, speed, lang }) {
   if (!tts) throw new Error("voix non chargée");
   const t0 = performance.now(), r = await tts.synth(text, { voice, speed, lang: lang === "en" ? "en" : "fr" });
   const samples = new Float32Array(r.samples); // copie : on transfère un tampon qui n'appartient qu'à nous
+  post({ type: "log", level: "voix", text: `morceau : ${text.length} caractères → ${(samples.length / r.rate).toFixed(1)} s d'audio en ${((performance.now() - t0) / 1000).toFixed(1)} s` });
   return { samples, rate: r.rate, synthS: (performance.now() - t0) / 1000 };
 }
 
@@ -1155,7 +1268,7 @@ function forceGpu(power) {
 self.onmessage = async ({ data }) => {
   if (data.type === "tts-load" || data.type === "tts-speak") {
     try {
-      if (data.type === "tts-load") { self.MOBILE = !!data.mobile; wgslFix = data.wgslFix || "auto"; installWgslFix(); }
+      if (data.type === "tts-load") { self.MOBILE = !!data.mobile; self.TTS_THREADS = data.threads || 0; wgslFix = data.wgslFix || "auto"; installWgslFix(); }
       const r = await (data.type === "tts-load" ? ttsLoad(data) : ttsSpeak(data));
       self.postMessage({ type: "tts-done", reqId: data.reqId, ...r }, r.samples ? [r.samples.buffer] : []);
     } catch (e) {
@@ -1254,7 +1367,7 @@ const EN = {
   "Après un plantage, la page passe en mode économe et le signale ; vous pouvez l'annuler.": "After a crash, the page switches to low-memory mode and says so; you can undo it.",
   "Appareil": "Device", "Modèles téléchargés": "Downloaded models", "Aucun modèle en cache.": "No cached models.",
   "Copier le diagnostic": "Copy diagnostics", "Copié ✓": "Copied ✓", "Copier": "Copy", "Copié": "Copied",
-  "Bonjour": "Hello", "Posez une question ou envoyez une photo.": "Ask a question or send a photo.", "Gemma 4 tourne sur cet appareil. Rien n'en sort.": "Gemma 4 runs on this device. Nothing leaves it.",
+  "Bonjour": "Hello", "Posez une question ou envoyez une photo.": "Ask a question or send a photo.", "Votre LLM préféré, en local. Rien ne quitte cet appareil.": "Your favorite LLM, running locally. Nothing leaves this device.",
   "Démarrer": "Start", "Explique-moi un concept simplement": "Explain a concept simply", "Aide-moi à écrire un message": "Help me write a message", "Idées de recettes rapides": "Quick recipe ideas",
   "Réflexion": "Thinking", "Réflexion en cours…": "Thinking…", "Génération…": "Generating…", "Reprise de la conversation…": "Resuming the conversation…",
   "Modifier et renvoyer": "Edit and resend", "Message modifié": "Edited message", "Annuler": "Cancel", "La pièce jointe ne sera pas renvoyée.": "The attachment won't be resent.",
@@ -1264,15 +1377,16 @@ const EN = {
   "Copier la réponse": "Copy answer", "Copier le code": "Copy code", "Lire à voix haute": "Read aloud", "Arrêter la lecture": "Stop reading", "Régénérer": "Regenerate",
   "Lecture vocale indisponible dans ce navigateur.": "Speech is not available in this browser.",
   "Voix": "Voice", "Synthèse vocale": "Speech engine", "Voix du système (rien à télécharger)": "System voice (nothing to download)",
-  "Supertonic 2 (260 Mo, rapide)": "Supertonic 2 (260 MB, fast)", "Kokoro (295 Mo · PC)": "Kokoro (295 MB · PC)", "Vitesse": "Speed",
+  "Supertonic 2 (260 Mo, rapide sur PC)": "Supertonic 2 (260 MB, fast on a PC)", "Pocket TTS · Kyutai (115 Mo, français)": "Pocket TTS · Kyutai (115 MB, French)",
+  "Kyutai Pocket TTS, téléchargée une fois (~115 Mo), puis hors ligne. Voix française naturelle, sur le processeur. Les réponses en anglais sont lues par la voix du système ; la vitesse ne s'applique pas.": "Kyutai Pocket TTS, downloaded once (~115 MB), then offline. Natural French voice, on the CPU. English answers are read by the system voice; speed doesn't apply.", "Kokoro (295 Mo · PC)": "Kokoro (295 MB · PC)", "Vitesse": "Speed",
   "Essayer la voix": "Try the voice", "Automatique": "Automatic", "Femme": "Woman", "Homme": "Man", "Voix chargée ✓": "Voice loaded ✓",
   "Chargement de la voix…": "Loading the voice…", "Préparation de la voix…": "Preparing the voice…",
   "Bonjour ! Voici la voix qui lira mes réponses.": "Hello! This is the voice that will read my answers.",
   "Voix installées sur l'appareil : rien à télécharger, qualité variable selon le système.": "Voices installed on the device: nothing to download, quality depends on the system.",
-  "Téléchargée une fois (~260 Mo), puis hors ligne. Rapide, y compris sur téléphone.": "Downloaded once (~260 MB), then offline. Fast, even on phones.",
+  "Téléchargée une fois (~260 Mo), puis hors ligne. Rapide sur PC. Sur téléphone, elle tourne sur le processeur et ne tient pas en mémoire à côté de Gemma 4 E2B : préférez Pocket TTS.": "Downloaded once (~260 MB), then offline. Fast on a PC. On a phone it runs on the CPU and doesn't fit in memory next to Gemma 4 E2B: prefer Pocket TTS.",
   "Téléchargée une fois (~295 Mo), puis hors ligne. Voix naturelle, mais lente sur téléphone (chargement de plusieurs minutes) : plutôt pour PC.": "Downloaded once (~295 MB), then offline. Natural voice, but slow on phones (several minutes to load): better on a PC.",
   "Voix Supertonic ou Kokoro sur téléphone": "Supertonic or Kokoro voice on a phone",
-  "→ s'ajoute à la mémoire du modèle de langage (~0,3 à 0,5 Go) : avec Gemma 4 E2B, préférez la voix du système.": "→ adds to the language model's memory (~0.3 to 0.5 GB): with Gemma 4 E2B, prefer the system voice.", "Réponse copiée": "Answer copied",
+  "→ s'ajoute à la mémoire du modèle de langage : avec Gemma 4 E2B sur un téléphone de 8 Go, Supertonic fait planter l'onglet ; Pocket TTS (Kyutai) ou la voix du système tiennent.": "→ adds to the language model's memory: with Gemma 4 E2B on an 8 GB phone, Supertonic crashes the tab; Pocket TTS (Kyutai) or the system voice fit.", "Réponse copiée": "Answer copied",
   "Micro inaccessible : autorisez-le dans le navigateur.": "Microphone unavailable: allow it in the browser.",
   "Ce modèle ne prend pas l'audio. Choisissez Gemma 4 E2B ou E4B avec « Audio » activé dans les réglages.": "This model doesn't take audio. Choose Gemma 4 E2B or E4B with \"Audio\" turned on in settings.",
   "Audio indisponible : choisissez Gemma 4 E2B / E4B et activez « Audio » dans les réglages": "Audio unavailable: choose Gemma 4 E2B / E4B and turn on \"Audio\" in settings",
@@ -2205,6 +2319,9 @@ window.addEventListener("mouseup", release);
 els.main.addEventListener("keydown", (e) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) stick = false; });
 // Saut direct : un défilement animé émettrait des positions intermédiaires qui décrocheraient le suivi.
 tobottom.querySelector("button").onclick = () => scroll(true);
+// Le contenu grandit aussi après coup (formules KaTeX, coloration du code, polices, images, boutons d'action) :
+// on reste collé en bas si on y était, sinon les boutons sous la réponse restaient cachés sur téléphone.
+new ResizeObserver(() => { if (stick && !hold) scroll(); }).observe(els.chat);
 
 function renderBot(raw, meta, done) {
   if (!botEl) return;
@@ -2370,7 +2487,7 @@ async function thumbnail(file) {
 }
 function showEmpty() {
   const e = document.createElement("div"); e.id = "empty";
-  e.innerHTML = `<div class="logo"><span class="ms">auto_awesome</span></div><h2>Bonjour</h2><p>${ready ? "Posez une question ou envoyez une photo." : "Gemma 4 tourne sur cet appareil. Rien n'en sort."}</p>` +
+  e.innerHTML = `<div class="logo"><span class="ms">auto_awesome</span></div><h2>Bonjour</h2><p>${ready ? "Posez une question ou envoyez une photo." : "Votre LLM préféré, en local. Rien ne quitte cet appareil."}</p>` +
     (ready ? "" : `<button id="start" class="primary"><span class="ms">play_arrow</span>Démarrer</button>`);
   els.chat.appendChild(e);
   $("start")?.addEventListener("click", () => els.load.click());
@@ -2731,10 +2848,11 @@ const canResend = (m) => (!m.img || !textOnly) && (m.audioDur === undefined || (
 // Voix du système : speechSynthesis (thread principal, rien à télécharger).
 // Supertonic / Kokoro : worker dédié (même code que le worker du modèle), audio joué par Web Audio.
 // Le texte est découpé en phrases : la première est lue pendant que la suivante est synthétisée.
-const TTS_NEURAL = new Set(["supertonic", "kokoro"]);
+const TTS_NEURAL = new Set(["supertonic", "kokoro", "pocket"]);
 const TTS_VOICES = {
   supertonic: [1, 2, 3, 4, 5].map((n) => ["F" + n, "Femme", n]).concat([1, 2, 3, 4, 5].map((n) => ["M" + n, "Homme", n])),
   kokoro: [["auto", "Siwis (fr) · Heart (en)"]],
+  pocket: [["estelle", "Estelle"]],
 };
 const TTS_VOICE_KEY = "gemma4-tts-voices";
 const TTS = { worker: null, loaded: "", loading: null, ctx: null, session: 0, btn: null, nextT: 0, sources: [], pending: new Map(), reqId: 0 };
@@ -2749,8 +2867,9 @@ function speechText(src) {
     .replace(/`([^`]+)`/g, "$1")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "")
-    .replace(/^\s*\|?\s*:?-{2,}.*$/gm, "")
-    .replace(/\s*\|\s*/g, ", ").replace(/^, |, $/gm, "")
+    .replace(/^[ \t]*\|?[ \t]*:?-{2,}.*$/gm, "")
+    .replace(/[ \t]*\|[ \t]*/g, ", ").replace(/^(, )+|(, )+$/gm, "") // une ligne de tableau = une phrase
+    .replace(/\$([^$\n]+)\$/g, "$1").replace(/\\[a-zA-Z]+/g, " ").replace(/[{}^]/g, " ")
     .replace(/^\s*(#{1,6}|>|[-*+•]|\d+[.)])\s+/gm, "")
     .replace(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/gm, "")
     .replace(/[*_~#]+/g, "")
@@ -2767,12 +2886,12 @@ function guessLang(text) {
 // Morceaux d'une ou deux phrases (≤ ~220 caractères), le premier court pour que la lecture démarre vite.
 // Fin de phrase = ponctuation suivie d'un espace : « 3.5 » ne coupe pas ; une phrase trop longue est
 // coupée aux virgules ou aux espaces, sans rien perdre.
-function ttsChunks(text) {
+function ttsChunks(text, maxLen = 220) {
   const out = []; let cur = "";
   for (let sent of text.split(/(?<=[.!?…]["»”)]*)\s+/)) {
     sent = sent.trim(); if (!sent) continue;
-    while (sent.length > 280) { let k = sent.lastIndexOf(", ", 260); if (k < 80) k = sent.lastIndexOf(" ", 260); if (k < 80) k = 260; out.push(sent.slice(0, k + 1).trim()); sent = sent.slice(k + 1).trim(); }
-    const max = out.length ? 220 : 90;
+    while (sent.length > maxLen + 60) { let k = sent.lastIndexOf(", ", maxLen + 40); if (k < 80) k = sent.lastIndexOf(" ", maxLen + 40); if (k < 80) k = maxLen + 40; out.push(sent.slice(0, k + 1).trim()); sent = sent.slice(k + 1).trim(); }
+    const max = out.length ? maxLen : 90;
     if (cur && (cur + " " + sent).length > max) { out.push(cur); cur = sent; } else cur = cur ? cur + " " + sent : sent;
   }
   if (cur) out.push(cur);
@@ -2808,7 +2927,7 @@ function ttsEnsure(name = ttsEngine()) {
   if (TTS.loaded || TTS.loading) ttsRelease();
   const q = new URLSearchParams(location.search);
   ttsHint(t("Chargement de la voix…"));
-  const p = ttsCall({ type: "tts-load", name, mobile: !!caps.mobile, wgslFix: q.get("fix") || $("o-wgsl").value })
+  const p = ttsCall({ type: "tts-load", name, mobile: !!caps.mobile, wgslFix: q.get("fix") || $("o-wgsl").value, threads: +q.get("ttsthreads") || 0 })
     .then(() => { if (TTS.loading?.p === p) { TTS.loaded = name; TTS.loading = null; } ttsHint(); })
     .catch((e) => { if (TTS.loading?.p === p) TTS.loading = null; ttsHint(); throw e; });
   TTS.loading = { name, p };
@@ -2842,11 +2961,12 @@ function stopSpeak() {
 async function speak(text, btn) {
   if (btn && TTS.btn === btn) return stopSpeak();
   stopSpeak();
-  const sess = TTS.session, engine = ttsEngine(), lang = guessLang(text), chunks = ttsChunks(speechText(text));
+  const sess = TTS.session, engine = ttsEngine(), lang = guessLang(text), chunks = ttsChunks(speechText(text), engine === "pocket" ? 150 : 220); // Pocket : ≤ 50 tokens par morceau
   if (!chunks.length) return;
   TTS.btn = btn || null; setSay(btn, "loading");
   try {
-    if (engine === "system") await speakSystem(chunks, lang, sess, btn);
+    // Pocket TTS ne parle que français : l'anglais passe par la voix du système.
+    if (engine === "system" || (engine === "pocket" && lang !== "fr")) await speakSystem(chunks, lang, sess, btn);
     else await speakNeural(engine, chunks, lang, sess, btn);
   } catch (e) {
     if (sess === TTS.session) snack(t("Lecture impossible : ") + e.message);
@@ -2874,7 +2994,8 @@ async function speakNeural(engine, chunks, lang, sess, btn) {
   // Attend la fin du dernier morceau (ou un arrêt).
   await new Promise((res) => { const tick = () => (sess !== TTS.session || ctx.currentTime >= TTS.nextT - 0.02 ? res() : setTimeout(tick, 150)); tick(); });
 }
-function systemVoices() { try { return speechSynthesis.getVoices().filter((v) => /^(fr|en)\b/i.test(v.lang || "")); } catch { return []; } }
+// Android écrit « fr_FR », les autres systèmes « fr-FR ».
+function systemVoices() { try { return speechSynthesis.getVoices().filter((v) => /^(fr|en)([-_]|$)/i.test(v.lang || "")); } catch { return []; } }
 async function speakSystem(chunks, lang, sess, btn) {
   if (!("speechSynthesis" in window)) throw new Error(t("Lecture vocale indisponible dans ce navigateur."));
   const same = systemVoices().filter((v) => v.lang.toLowerCase().startsWith(lang)), want = same.find((v) => v.voiceURI === $("o-tts-voice").value);
@@ -2898,8 +3019,9 @@ async function speakSystem(chunks, lang, sess, btn) {
 function ttsHint(progress) {
   const e = ttsEngine(), base = {
     system: "Voix installées sur l'appareil : rien à télécharger, qualité variable selon le système.",
-    supertonic: "Téléchargée une fois (~260 Mo), puis hors ligne. Rapide, y compris sur téléphone.",
+    supertonic: "Téléchargée une fois (~260 Mo), puis hors ligne. Rapide sur PC. Sur téléphone, elle tourne sur le processeur et ne tient pas en mémoire à côté de Gemma 4 E2B : préférez Pocket TTS.",
     kokoro: "Téléchargée une fois (~295 Mo), puis hors ligne. Voix naturelle, mais lente sur téléphone (chargement de plusieurs minutes) : plutôt pour PC.",
+    pocket: "Kyutai Pocket TTS, téléchargée une fois (~115 Mo), puis hors ligne. Voix française naturelle, sur le processeur. Les réponses en anglais sont lues par la voix du système ; la vitesse ne s'applique pas.",
   }[e];
   $("tts-hint").textContent = progress || t(base) + (TTS_NEURAL.has(e) && TTS.loaded === e ? " " + t("Voix chargée ✓") : "");
 }
