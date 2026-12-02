@@ -3060,7 +3060,12 @@ async function speakSystem(q) {
   if (!("speechSynthesis" in window)) throw new Error(t("Lecture vocale indisponible dans ce navigateur."));
   const same = systemVoices().filter((v) => v.lang.toLowerCase().startsWith(lang)), want = same.find((v) => v.voiceURI === $("o-tts-voice").value);
   // Voix choisie si elle parle la langue du texte, sinon la meilleure voix locale de cette langue.
-  const voice = want || same.find((v) => v.localService && /premium|enhanced|natural|neural/i.test(v.name)) || same.find((v) => v.localService) || same[0];
+  // Région : celle du navigateur si elle parle cette langue, sinon France pour le français, États-Unis pour
+  // l'anglais (Android liste « français Canada » avant « français France »).
+  const nav = (navigator.language || "").replace("_", "-").toLowerCase(), region = (v) => v.lang.replace("_", "-").toLowerCase();
+  const pref = nav.startsWith(lang + "-") ? nav : lang === "fr" ? "fr-fr" : "en-us";
+  const score = (v) => (region(v) === pref ? 4 : 0) + (v.localService ? 2 : 0) + (/premium|enhanced|natural|neural/i.test(v.name) ? 1 : 0);
+  const voice = want || [...same].sort((a, b) => score(b) - score(a))[0];
   // Une phrase par énoncé : Chrome coupe les énoncés longs au bout d'une quinzaine de secondes.
   for (let c = await q.next(); c !== undefined; c = await q.next()) {
     await new Promise((res, rej) => {
